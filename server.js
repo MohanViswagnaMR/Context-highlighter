@@ -15,7 +15,7 @@ const MAX_BYTES = 2 * 1024 ** 3; // per uploaded file
 
 const TYPES = {
   html: 'text/html; charset=utf-8', js: 'text/javascript', mjs: 'text/javascript', css: 'text/css',
-  json: 'application/json', svg: 'image/svg+xml', wasm: 'application/wasm', pdf: 'application/pdf',
+  json: 'application/json', svg: 'image/svg+xml', png: 'image/png', wasm: 'application/wasm', pdf: 'application/pdf',
   md: 'text/plain; charset=utf-8', txt: 'text/plain; charset=utf-8',
   mp3: 'audio/mpeg', m4a: 'audio/mp4', wav: 'audio/wav', ogg: 'audio/ogg',
   mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime',
