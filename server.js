@@ -82,8 +82,10 @@ function inside(base, parts) {
 // `shared` is how many other places hold the very same file (see unify).
 async function listFiles(id) {
   const names = await fsp.readdir(dirOf(id)).catch(() => []);
-  return Promise.all(names.filter(n => !n.startsWith('.')).sort().map(async name => (
-    { name, kind: kindOf(name), shared: Math.max(0, (await fsp.stat(path.join(dirOf(id), name))).nlink - 2) })));
+  return Promise.all(names.filter(n => !n.startsWith('.')).sort().map(async name => {
+    const st = await fsp.stat(path.join(dirOf(id), name));
+    return { name, kind: kindOf(name), size: st.size, shared: Math.max(0, st.nlink - 2) };
+  }));
 }
 
 // Identical files are stored once, whatever session or name they have: each copy is a hard link

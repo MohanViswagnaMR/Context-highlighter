@@ -6,7 +6,7 @@
 <title>Context Highlighter</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231d1d1f'/%3E%3Crect x='7' y='13' width='18' height='7' rx='2' fill='%23ffd60a'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="/pdfjs/web/pdf_viewer.css">
-<script>try { if (localStorage.theme) document.documentElement.dataset.theme = localStorage.theme; } catch {}</script>
+<script>try { if (localStorage.theme) document.documentElement.dataset.theme = localStorage.theme; if (localStorage.motion) document.documentElement.dataset.motion = localStorage.motion; } catch {}</script>
 <style>
   /* Look: Apple-style system type and neutral surfaces, with a highlighter-pen identity:
      yellow is the brand colour and every passage gets its own pen colour.
@@ -57,6 +57,7 @@
   @keyframes drift { to { transform: translate3d(4vmax, -3vmax, 0) rotate(8deg); } }
   @keyframes rise { from { opacity: 0; transform: translateY(10px) scale(.99); } }
   @keyframes sweep { from { transform: scaleX(0); } }
+  @keyframes pop { from { opacity: 0; transform: scale(.8); } 60% { opacity: 1; transform: scale(1.04); } } /* pop-ups grow in with a small overshoot */
 
   a { color: var(--link); text-decoration: none; }
   a:hover { text-decoration: underline; }
@@ -65,7 +66,7 @@
   h2 { font-size: 13px; font-weight: 600; color: var(--muted); margin: 36px 4px 10px; }
   label { display: block; margin: 0 0 14px; font-size: 13px; color: var(--muted); }
   .hint { font-size: 12px; color: var(--muted); margin: 0; }
-  .err { display: flex; gap: 8px; margin: 0; padding: 9px 12px; border-radius: 12px; font-size: 13px; color: var(--danger); background: color-mix(in srgb, var(--danger) 11%, transparent); }
+  .err { display: flex; gap: 8px; margin: 0; padding: 9px 12px; border-radius: 12px; font-size: 13px; color: var(--danger); background: color-mix(in srgb, var(--danger) 11%, transparent); animation: pop .35s var(--ease) both; }
   .err::before { content: ""; flex: none; width: 16px; height: 16px; margin-top: 1px; background: currentColor; -webkit-mask: url(/icons/triangle-alert.svg) center / contain no-repeat; mask: url(/icons/triangle-alert.svg) center / contain no-repeat; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   @keyframes spin { to { transform: rotate(1turn); } }
@@ -113,7 +114,7 @@
   summary { cursor: pointer; font-size: 13px; color: var(--link); }
 
   /* ---------- home ---------- */
-  #home { max-width: 760px; margin: 0 auto; padding: 24px 20px 96px; }
+  #home, #drive { max-width: 760px; margin: 0 auto; padding: 24px 20px 96px; }
   .top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 64px; }
   .brand { display: flex; gap: 10px; align-items: center; font-weight: 600; }
   .brand b { width: 26px; height: 26px; border-radius: 7px; background: #ffd60a; color: #1d1d1f; display: grid; place-items: center; }
@@ -128,7 +129,7 @@
   @keyframes swipe { from { transform: rotate(-1.2deg) scaleX(0); } }
 
   .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 40px 0 0; padding: 0; list-style: none; counter-reset: step; }
-  .steps li, #new, #sessions {
+  .steps li, #new, #sessions, .lib {
     background: var(--card); box-shadow: 0 0 0 1px var(--line);
     -webkit-backdrop-filter: saturate(160%) blur(24px); backdrop-filter: saturate(160%) blur(24px);
   }
@@ -156,7 +157,7 @@
   .zone input { position: absolute; width: 1px; height: 1px; opacity: 0; }
   #chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
   #chips:empty { display: none; }
-  .chip { display: inline-flex; gap: 7px; align-items: center; max-width: 100%; padding: 4px 5px 4px 4px; border-radius: 980px; background: var(--fill); font-size: 13px; animation: rise .3s var(--ease) both; }
+  .chip { display: inline-flex; gap: 7px; align-items: center; max-width: 100%; padding: 4px 5px 4px 4px; border-radius: 980px; background: var(--fill); font-size: 13px; animation: pop .35s var(--ease) both; }
   .chip b { display: inline-flex; gap: 4px; align-items: center; padding: 2px 8px; border-radius: 980px; font-size: 11px; color: #1d1d1f; background: var(--c); }
   .chip button { width: 20px; height: 20px; padding: 0; flex: none; background: none; color: var(--muted); }
   .chip button:hover { background: var(--fill-hover); color: var(--text); }
@@ -193,6 +194,56 @@
     animation: sweep .8s var(--ease) both; animation-delay: calc(var(--i, 0) * 60ms + 200ms);
   }
   #sessions small { display: flex; gap: 7px; align-items: center; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+
+  /* ---------- drive: every file of every session ---------- */
+  #drive .top { margin-bottom: 20px; }
+  #drive h2 a { color: inherit; }
+  a.fileBtn:hover { text-decoration: none; }
+  #driveBar { margin-bottom: 10px; }
+  .tab small { opacity: .7; font-variant-numeric: tabular-nums; }
+  #driveSort { margin-left: auto; padding: 6px 12px; border: 0; border-radius: 980px; font: inherit; font-size: 13px; color: inherit; background: var(--fill); cursor: pointer; }
+  .lib { list-style: none; margin: 0; padding: 0 20px; border-radius: 20px; }
+  .lib li { position: relative; display: flex; gap: 12px; align-items: center; padding: 12px 0; }
+  .lib li + li { border-top: 1px solid var(--line); }
+  .lib .tile { flex: none; width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; color: #1d1d1f; background: var(--c); }
+  .lib .info { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .lib .info a { color: var(--text); font-weight: 500; }
+  .lib .info a::after { content: ""; position: absolute; inset: 0; } /* the whole row opens the preview */
+  .lib li:hover .info a { text-decoration: underline; }
+  .lib li > a.round { position: relative; z-index: 1; }
+  .lib small { display: block; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .lib a.round:hover, #pv a.round:hover { transform: none; }
+  #driveNone { color: var(--muted); margin-top: 36px; }
+
+  /* ---------- preview of one file ---------- */
+  /* A panel on the right; the list stays usable beside it, so another file is one click away. */
+  :root { --pv: min(56vw, 980px); }
+  #pv {
+    position: fixed; inset: 12px 12px 12px auto; z-index: 5; width: var(--pv); max-width: none; height: auto; max-height: none; margin: 0;
+    padding: 0; border: 0; border-radius: 20px; overflow: hidden; background: var(--bg); color: var(--text); box-shadow: 0 0 0 1px var(--line), var(--shadow);
+  }
+  /* The panel slides in from beyond the right edge, and out the same way (.out, then it is closed). */
+  #pv[open] { display: flex; flex-direction: column; animation: slide-in .7s var(--ease) both; }
+  #pv.out { animation: slide-out .45s cubic-bezier(.4, 0, 1, 1) both; }
+  @keyframes slide-in { from { transform: translateX(calc(100% + 24px)); } }
+  @keyframes slide-out { to { transform: translateX(calc(100% + 24px)); } }
+  #pvBody .sheet canvas { animation: fade .35s both; } /* each page fades in when it is drawn */
+  #pvBody > audio, #pvBody > video, #pvBody > pre { animation: rise .3s var(--ease) both; }
+  .lib li { transition: background .2s; }
+  #driveBody.fresh .lib li { animation: rise .4s var(--ease) both; animation-delay: calc(var(--i, 0) * 35ms); } /* rows arrive one after another when the page opens */
+  .lib .tile, #sessions .tile { transition: transform .25s var(--ease); }
+  .lib li:hover .tile, #sessions li:hover .tile { transform: scale(1.08) rotate(-3deg); }
+  #drive { margin-inline: max(0px, calc(50% - 380px)); transition: margin .7s var(--ease); } /* centred, written as numbers so the move can animate */
+  #drive.split { margin-left: max(0px, calc((100% - var(--pv) - 12px) / 2 - 380px)); margin-right: calc(var(--pv) + 12px); }
+  .lib li.sel { margin: 0 -12px; padding: 12px; border-radius: 12px; background: var(--fill); } /* the file shown in the panel */
+  .lib li.sel, .lib li.sel + li { border-top-color: transparent; }
+  #pv header { display: flex; gap: 6px; align-items: center; padding: 10px 12px 10px 18px; background: var(--surface); border-bottom: 1px solid var(--line); }
+  #pv header strong { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #pvBody { flex: 1; min-height: 0; overflow: auto; padding: 20px; }
+  #pvBody .sheet { margin-bottom: 16px; }
+  #pvBody audio { display: block; width: min(560px, 100%); margin: 20vh auto 0; }
+  #pvBody video { max-height: 100%; }
+  #pvBody pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
 
   /* ---------- player ---------- */
   #player { display: grid; grid-template: "side doc" minmax(0, 1fr) "dock dock" auto / 360px minmax(0, 1fr); height: 100vh; height: 100dvh; }
@@ -276,7 +327,7 @@
   .switch input:checked { background: #30d158; }
   .switch input:checked::after { transform: translateX(16px); }
   #page { flex: 1; overflow: auto; padding: 72px 20px 32px; }
-  #backTo { position: absolute; left: 0; right: 0; bottom: 18px; z-index: 2; width: max-content; margin: auto; animation: rise .3s var(--ease) both; }
+  #backTo { position: absolute; left: 0; right: 0; bottom: 18px; z-index: 2; width: max-content; margin: auto; animation: pop .45s var(--ease) both; }
 
   .empty { max-width: 34ch; margin: 20vh auto 0; text-align: center; color: var(--muted); font-size: 17px; text-wrap: balance; }
   .empty::before { /* small picture of a page with one highlighted line */
@@ -345,7 +396,7 @@
   #drop { /* shown while files are dragged over the window */
     position: fixed; inset: 14px; z-index: 10; display: grid; place-items: center; pointer-events: none;
     border: 2px dashed #ffb800; border-radius: 26px; background: var(--glass); font-size: 22px; font-weight: 600;
-    -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); animation: rise .2s var(--ease) both;
+    -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); animation: pop .3s var(--ease) both;
   }
 
   @media (max-width: 800px) {
@@ -353,15 +404,21 @@
     #player { grid-template: "doc" 62dvh "side" auto "dock" auto / minmax(0, 1fr); height: auto; }
     aside { border-right: 0; border-top: 1px solid var(--line); overflow: visible; }
     #scroll { overflow: visible; }
+    #pv { inset: 0; width: auto; border-radius: 0; } /* small screens: the preview takes the whole screen */
+    #drive.split { margin-inline: 0; }
     #dock { position: sticky; bottom: 0; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 10px 12px; }
     #scrub { grid-column: 1 / -1; order: -1; }
     #where { visibility: hidden; }
     #zoomPct, #prevP, #nextP { display: none; }
   }
   @media (prefers-reduced-transparency: reduce) {
-    #top, #dock, #drop, .steps li, #new, #sessions { background: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none; }
+    #top, #dock, #drop, .steps li, #new, #sessions, .lib { background: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none; }
   }
-  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
+  /* The system's "reduce motion" switches all movement off, unless the user turned animations on with the site's own button. */
+  @media (prefers-reduced-motion: reduce) {
+    :root:not([data-motion="on"]) *, :root:not([data-motion="on"]) *::before, :root:not([data-motion="on"]) *::after { transition: none !important; animation: none !important; }
+    :root:not([data-motion="on"])::view-transition-group(*), :root:not([data-motion="on"])::view-transition-old(*), :root:not([data-motion="on"])::view-transition-new(*) { animation: none !important; }
+  }
 </style>
 </head>
 <body>
@@ -369,7 +426,7 @@
 <main id="home" hidden>
   <div class="top">
     <span class="brand"><b><i class="ic" data-icon="highlighter" aria-hidden="true"></i></b>Context Highlighter</span>
-    <button class="themeBtn round quiet"></button>
+    <span class="row"><a class="fileBtn" href="#/drive"><i class="ic" data-icon="hard-drive" aria-hidden="true"></i>Drive</a><button class="themeBtn round quiet"></button></span>
   </div>
   <h1>The right passage, <span class="hl">highlighted</span> as you listen.</h1>
   <p class="lead">Play a lecture, a meeting or a podcast. The page it is talking about opens by itself, with the exact words marked.</p>
@@ -398,6 +455,39 @@
   <h2>Sessions</h2>
   <ul id="sessions"></ul>
 </main>
+
+<main id="drive" hidden>
+  <div class="top">
+    <span class="brand"><a href="#" class="round" aria-label="All sessions" title="All sessions"><i class="ic" data-icon="arrow-left" aria-hidden="true"></i></a>Drive</span>
+    <span class="row"><button class="themeBtn round quiet"></button></span>
+  </div>
+  <label class="search"><i class="ic" data-icon="search" aria-hidden="true"></i><input id="driveQ" type="search" placeholder="Search files and sessions" aria-label="Search files and sessions"></label>
+  <div class="row" id="driveBar">
+    <span id="driveKinds" class="row" role="group" aria-label="File type">
+      <button class="tab" data-k="">All<small></small></button>
+      <button class="tab" data-k="pdf">PDFs<small></small></button>
+      <button class="tab" data-k="media">Recordings<small></small></button>
+      <button class="tab" data-k="nav">Navigation<small></small></button>
+    </span>
+    <label class="sr" for="driveSort">Sort</label>
+    <select id="driveSort"><option value="session">By session</option><option value="name">Name A to Z</option><option value="size">Largest first</option></select>
+  </div>
+  <p class="hint" id="driveSum" role="status"></p>
+  <div id="driveBody"></div>
+  <p id="driveNone" class="withIc" hidden></p>
+</main>
+
+<dialog id="pv" aria-labelledby="pvName">
+  <header>
+    <strong id="pvName"></strong>
+    <button id="pvPrev" class="round quiet" aria-label="Previous file" title="Previous file"><i class="ic" data-icon="chevron-left" aria-hidden="true"></i></button>
+    <button id="pvNext" class="round quiet" aria-label="Next file" title="Next file"><i class="ic" data-icon="chevron-right" aria-hidden="true"></i></button>
+    <a id="pvOpen" class="round" target="_blank" rel="noopener" aria-label="Open in a new tab" title="Open in a new tab"><i class="ic" data-icon="external-link" aria-hidden="true"></i></a>
+    <a id="pvGet" class="round" aria-label="Download" title="Download"><i class="ic" data-icon="download" aria-hidden="true"></i></a>
+    <button id="pvClose" class="round quiet" aria-label="Close" title="Close"><i class="ic" data-icon="x" aria-hidden="true"></i></button>
+  </header>
+  <div id="pvBody"></div>
+</dialog>
 
 <div id="player" hidden>
   <aside>
@@ -484,7 +574,29 @@ const face = (button, name, text) => button.replaceChildren(icon(name), text); /
 for (const i of document.querySelectorAll('[data-icon]')) setIcon(i, i.dataset.icon);
 const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const unit = n => Math.min(1, Math.max(0, n));
-const glide = () => matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'; // animated scrolling, unless the user turned motion off
+// Animates a change of the page where the browser can (View Transitions); elsewhere the change just happens.
+const morph = fn => {
+  if (!document.startViewTransition) return Promise.resolve(fn());
+  const vt = document.startViewTransition(fn);
+  vt.ready.catch(() => {}); vt.finished.catch(() => {}); // a skipped animation (hidden tab) is not an error
+  return vt.updateCallbackDone;
+};
+// ---------- motion: the system's "reduce motion" is followed, unless the user turns animations on with the button ----------
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+const glide = () => calm.matches && document.documentElement.dataset.motion !== 'on' ? 'auto' : 'smooth'; // animated scrolling, when motion is wanted
+function setMotion(on) {
+  if (on) document.documentElement.dataset.motion = 'on'; else delete document.documentElement.dataset.motion;
+  try { localStorage.motion = on ? 'on' : ''; } catch {}
+  for (const b of document.querySelectorAll('.motionBtn')) {
+    b.hidden = !calm.matches; // only offered when the system asks for less motion
+    b.replaceChildren(icon(on ? 'zap' : 'zap-off'));
+    b.title = b.ariaLabel = on ? 'Animations: on. Click to turn off.' : 'Animations: off, because your system asks for less motion. Click to turn on.';
+    b.setAttribute('aria-pressed', on);
+  }
+}
+for (const t of document.querySelectorAll('.themeBtn')) t.before(el('button', { className: 'motionBtn round quiet', onclick: () => setMotion(document.documentElement.dataset.motion !== 'on') }));
+setMotion(document.documentElement.dataset.motion === 'on');
+calm.onchange = () => setMotion(document.documentElement.dataset.motion === 'on');
 const media = $('media');
 let S = null; // the open session
 // Highlighter-pen colours; sections take them in turn.
@@ -556,15 +668,126 @@ function setTheme(t) {
 }
 for (const b of document.querySelectorAll('.themeBtn')) b.onclick = () => {
   const order = ['', 'light', 'dark'];
-  setTheme(order[(order.indexOf(document.documentElement.dataset.theme || '') + 1) % 3]);
+  morph(() => setTheme(order[(order.indexOf(document.documentElement.dataset.theme || '') + 1) % 3])); // colours cross-fade
 };
 setTheme(document.documentElement.dataset.theme || '');
 
 // ---------- session list ----------
 
+const leave = () => { S = null; media.pause(); media.removeAttribute('src'); media.load(); }; // close the open session
+
+// ---------- drive: every file of every session, to search, preview or download ----------
+
+const bytes = n => n < 1e6 ? `${Math.max(1, Math.round(n / 1e3))} KB` : n < 1e9 ? `${(n / 1e6).toFixed(1)} MB` : `${(n / 1e9).toFixed(2)} GB`;
+const D = { files: [], q: '', kind: '', sort: 'session' };
+async function showDrive() {
+  leave();
+  document.title = 'Drive · Context Highlighter';
+  const order = ['pdf', 'media', 'nav'];
+  D.files = (await api('GET', '/api/sessions')).flatMap(s => [...s.files].sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind))
+    .map(f => ({ ...f, session: s, href: `/files/${s.id}/${encodeURIComponent(f.name)}` })));
+  drawDrive(true);
+}
+function drawDrive(fresh = false) {
+  $('driveBody').classList.toggle('fresh', fresh); // rows animate in when the page opens, not on every keystroke
+  const q = D.q.trim().toLowerCase(), hit = D.files.filter(f => `${f.name} ${f.session.name}`.toLowerCase().includes(q));
+  for (const b of $('driveKinds').children) { // each type shows how many files the search leaves in it
+    b.setAttribute('aria-pressed', b.dataset.k === D.kind);
+    b.lastChild.textContent = hit.filter(f => !b.dataset.k || f.kind === b.dataset.k).length;
+  }
+  const list = hit.filter(f => !D.kind || f.kind === D.kind), grouped = D.sort === 'session';
+  if (D.sort === 'name') list.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  if (D.sort === 'size') list.sort((a, b) => b.size - a.size);
+  const row = (f, i) => {
+    const [label, c, ic] = KIND[f.kind] || ['File', '#d2d2d7', 'file'];
+    const tile = el('span', { className: 'tile', ariaHidden: 'true' }, icon(ic));
+    tile.style.setProperty('--c', c);
+    // A plain click previews; the browser's own "open in new tab" clicks still work on the link.
+    const name = el('a', { href: f.href, onclick: ev => { if (ev.metaKey || ev.ctrlKey || ev.shiftKey) return; ev.preventDefault(); preview(list, list.indexOf(f)); } }, f.name);
+    const li = el('li', { className: f.href === D.open ? 'sel' : '' }, tile,
+      el('div', { className: 'info' }, name, el('small', {}, [label, bytes(f.size), !grouped && f.session.name, f.shared && 'also in another session'].filter(Boolean).join(' · '))),
+      el('a', { className: 'round', href: f.href, download: f.name, title: 'Download', ariaLabel: `Download ${f.name}` }, icon('download')));
+    li.dataset.href = f.href;
+    li.style.setProperty('--i', Math.min(i, 12));
+    return li;
+  };
+  const ul = files => el('ul', { className: 'lib' }, ...files.map(row));
+  $('driveBody').replaceChildren(...(!grouped ? (list.length ? [ul(list)] : []) : [...new Set(list.map(f => f.session))].flatMap(s =>
+    [el('h2', {}, el('a', { href: `#/s/${s.id}`, title: 'Open this session' }, s.name)), ul(list.filter(f => f.session === s))])));
+  const n = list.length, all = D.files.length;
+  $('driveSum').textContent = n ? `${n === all ? n : `${n} of ${all}`} file${all > 1 ? 's' : ''} · ${bytes(list.reduce((sum, f) => sum + f.size, 0))}` : '';
+  $('driveNone').hidden = !!n;
+  $('driveNone').replaceChildren(icon('inbox'), all ? 'No files match. Try another search or type.' : 'No files yet. Create a session and its files appear here.');
+}
+$('driveQ').oninput = ev => { D.q = ev.target.value; drawDrive(); };
+$('driveSort').onchange = ev => { D.sort = ev.target.value; drawDrive(true); };
+$('driveKinds').onclick = ev => { const b = ev.target.closest('button'); if (b) { D.kind = b.dataset.k; drawDrive(); } };
+
+// Preview of one file in the panel on the right, with arrows to the files before and after it in the list as shown.
+let pvRun = 0, pvDoc = null;
+async function preview(list, i) {
+  const f = list[i], my = ++pvRun, body = $('pvBody');
+  pvDoc?.loadingTask.destroy(); pvDoc = null;
+  D.open = f.href;
+  for (const li of document.querySelectorAll('.lib li')) li.classList.toggle('sel', li.dataset.href === f.href);
+  $('pvName').textContent = f.name;
+  $('pvOpen').href = $('pvGet').href = f.href;
+  $('pvGet').download = f.name;
+  $('pvPrev').disabled = i === 0;
+  $('pvNext').disabled = i === list.length - 1;
+  $('pvPrev').onclick = () => preview(list, i - 1);
+  $('pvNext').onclick = () => preview(list, i + 1);
+  body.replaceChildren(); // also stops a recording that was playing
+  $('pv').classList.remove('out'); // it may have been on its way out
+  $('drive').classList.add('split');
+  if (!$('pv').open) $('pv').show(); // not modal: the list beside it keeps working
+  body.scrollTop = 0;
+  try {
+    if (f.kind === 'media') body.append(el(/\.(mp4|webm|mov)$/i.test(f.name) ? 'video' : 'audio', { src: f.href, controls: true }));
+    else if (f.kind === 'nav') { const text = await (await fetch(f.href)).text(); if (my === pvRun) body.append(el('pre', {}, text)); }
+    else {
+      const entry = { name: f.name, url: f.href, text: {} }, doc = await getDoc(entry);
+      if (my !== pvRun) return doc.loadingTask.destroy();
+      pvDoc = doc;
+      const first = (await doc.getPage(1)).getViewport({ scale: 1 }), width = Math.min(900, body.clientWidth - 40);
+      // Pages are drawn only when they come near the view, so a long PDF opens at once.
+      // ponytail: a page stays drawn once seen; free far-away pages if very long PDFs use too much memory.
+      const io = new IntersectionObserver(seen => seen.forEach(async s => {
+        if (!s.isIntersecting) return;
+        io.unobserve(s.target);
+        const { sheet } = await sheetFor(entry, +s.target.dataset.n, width, false).catch(() => ({}));
+        if (sheet && my === pvRun) s.target.replaceWith(sheet);
+      }), { root: body, rootMargin: '600px' });
+      for (let n = 1; n <= doc.numPages; n++) {
+        const blank = el('div', { className: 'sheet' });
+        blank.dataset.n = n;
+        Object.assign(blank.style, { width: width + 'px', height: width * first.height / first.width + 'px' }); // page 1's shape until the real page is drawn
+        body.append(blank);
+        io.observe(blank);
+      }
+    }
+  } catch (e) { if (my === pvRun) body.replaceChildren(el('p', { className: 'err' }, `Could not show this file: ${e.message}`)); }
+}
+function shutPreview() {
+  pvRun++; $('pv').classList.remove('out'); $('pv').close(); $('pvBody').replaceChildren(); pvDoc?.loadingTask.destroy(); pvDoc = null;
+  D.open = null;
+  for (const li of document.querySelectorAll('.lib li.sel')) li.classList.remove('sel');
+}
+function closePreview(animate = true) {
+  if (!$('pv').open) return;
+  $('drive').classList.remove('split'); // the list glides back while the panel slides out
+  if (animate && glide() === 'smooth') $('pv').classList.add('out'); else shutPreview(); // with motion turned off there is no slide to wait for
+}
+$('pv').onanimationend = ev => { if (ev.target === $('pv') && $('pv').classList.contains('out')) shutPreview(); };
+$('pvClose').onclick = () => closePreview();
+addEventListener('keydown', ev => { if (ev.key === 'Escape') closePreview(); });
+$('pv').onkeydown = ev => {
+  if (/^(AUDIO|VIDEO)$/.test(ev.target.tagName)) return; // arrows belong to the recording there
+  if (ev.key === 'ArrowLeft') $('pvPrev').click(); else if (ev.key === 'ArrowRight') $('pvNext').click();
+};
+
 async function showHome() {
-  S = null;
-  media.pause(); media.removeAttribute('src'); media.load();
+  leave();
   document.title = 'Context Highlighter';
   const sessions = await api('GET', '/api/sessions');
   $('sessions').replaceChildren(...sessions.map((s, i) => {
@@ -675,13 +898,14 @@ $('new').onsubmit = async ev => {
 // Files dragged onto the window: on the home screen they fill the new-session form, in a session they are added to it.
 let dragDepth = 0;
 const hasFiles = ev => [...(ev.dataTransfer?.types || [])].includes('Files');
-addEventListener('dragenter', ev => { if (hasFiles(ev)) { dragDepth++; $('drop').hidden = false; } });
+addEventListener('dragenter', ev => { if (hasFiles(ev) && $('drive').hidden) { dragDepth++; $('drop').hidden = false; } });
 addEventListener('dragleave', ev => { if (hasFiles(ev) && --dragDepth <= 0) { dragDepth = 0; $('drop').hidden = true; } });
 addEventListener('dragover', ev => { if (hasFiles(ev)) ev.preventDefault(); });
 addEventListener('drop', ev => {
   if (!hasFiles(ev)) return;
   ev.preventDefault();
   dragDepth = 0; $('drop').hidden = true;
+  if (!$('drive').hidden) return; // the drive only lists files
   const files = ev.dataTransfer.files;
   if (S) reload(S.id, async () => uploadAll(S.id, await expand(files), $('prog')));
   else { const keep = new DataTransfer(); [...chosen, ...files].forEach(f => keep.items.add(f)); picker.files = keep.files; take([...files]).then(() => $('new').elements.name.focus()); }
@@ -966,6 +1190,8 @@ async function showNow() {
 // Exact highlight boxes, measured from the text layer's own letters.
 function addMarks(sheet, layer, divs, row, now) {
   const base = sheet.getBoundingClientRect(), range = document.createRange();
+  // A new sheet is measured while its entrance animation draws it slightly smaller: k turns measured sizes back into real ones.
+  const k = sheet.offsetWidth / base.width || 1;
   let i = 0;
   for (const r of row.at.ranges) {
     const node = divs[r.item]?.firstChild;
@@ -978,7 +1204,7 @@ function addMarks(sheet, layer, divs, row, now) {
       m.dataset.t = row.t;
       m.style.setProperty('--c', row.c);
       m.style.setProperty('--i', i++);
-      const at = { left: q.left - base.left - 1 + 'px', top: q.top - base.top - 1 + 'px', width: q.width + 2 + 'px', height: q.height + 2 + 'px' };
+      const at = { left: (q.left - base.left) * k - 1 + 'px', top: (q.top - base.top) * k - 1 + 'px', width: q.width * k + 2 + 'px', height: q.height * k + 2 + 'px' };
       Object.assign(m.style, at);
       sheet.insertBefore(m, layer);
       if (!now) continue;
@@ -1122,13 +1348,13 @@ $('pasteSave').onclick = () => {
 
 function route() {
   save();
-  const id = /^#\/s\/(\d+)$/.exec(location.hash)?.[1];
-  const swap = () => { $('home').hidden = !!id; $('player').hidden = !id; };
+  closePreview(false); // the screen change below has its own cross-fade
+  const id = /^#\/s\/(\d+)$/.exec(location.hash)?.[1], drive = location.hash === '#/drive';
+  const swap = () => { $('home').hidden = !!id || drive; $('drive').hidden = !drive; $('player').hidden = !id; };
   // Cross-fade between the two screens where the browser can; a skipped fade (hidden tab) is not an error.
-  if (document.startViewTransition) { const vt = document.startViewTransition(swap); vt.ready.catch(() => {}); vt.finished.catch(() => {}); }
-  else swap();
-  (id ? openSession(+id) : showHome()).catch(e => {
-    $('home').hidden = false; $('player').hidden = true;
+  morph(swap);
+  (id ? openSession(+id) : drive ? showDrive() : showHome()).catch(e => {
+    $('home').hidden = false; $('player').hidden = $('drive').hidden = true;
     $('homeMsg').textContent = e.message;
   });
 }
