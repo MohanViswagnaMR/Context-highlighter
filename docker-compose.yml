@@ -1,0 +1,9 @@
+services:
+  app:
+    build: .
+    # Only this computer can open it. There is no login, so add one before changing this to a public address.
+    ports: ["127.0.0.1:8080:8080"]
+    volumes: ["data:/data"]   # the database and the uploaded files
+    restart: unless-stopped
+volumes:
+  data:

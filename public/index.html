@@ -1,0 +1,1139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Context Highlighter</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231d1d1f'/%3E%3Crect x='7' y='13' width='18' height='7' rx='2' fill='%23ffd60a'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/pdfjs/web/pdf_viewer.css">
+<script>try { if (localStorage.theme) document.documentElement.dataset.theme = localStorage.theme; } catch {}</script>
+<style>
+  /* Look: Apple-style system type and neutral surfaces, with a highlighter-pen identity:
+     yellow is the brand colour and every passage gets its own pen colour.
+     The frosted bars are a web approximation of Apple's glass material, not an Apple component. */
+  :root {
+    color-scheme: light;
+    --bg: #f5f5f7; --surface: #fff; --text: #1d1d1f; --muted: #6e6e73;
+    --line: rgb(0 0 0 / .1); --line-strong: rgb(0 0 0 / .22); --link: #0066cc;
+    --fill: rgb(0 0 0 / .06); --fill-hover: rgb(0 0 0 / .1); --danger: #d70015;
+    --glass: rgb(255 255 255 / .72); --card: rgb(255 255 255 / .7); --glow: .75;
+    --shadow: 0 1px 2px rgb(0 0 0 / .06), 0 12px 32px rgb(0 0 0 / .1);
+    --ease: cubic-bezier(.2, .8, .2, 1);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --bg: #131314; --surface: #1c1c1e; --text: #f5f5f7; --muted: #a1a1a6;
+      --line: rgb(255 255 255 / .12); --line-strong: rgb(255 255 255 / .28); --link: #2997ff;
+      --fill: rgb(255 255 255 / .09); --fill-hover: rgb(255 255 255 / .16); --danger: #ff453a;
+      --glass: rgb(28 28 30 / .72); --card: rgb(36 36 38 / .66); --glow: 1;
+      --shadow: 0 1px 2px rgb(0 0 0 / .4), 0 12px 32px rgb(0 0 0 / .5);
+    }
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #131314; --surface: #1c1c1e; --text: #f5f5f7; --muted: #a1a1a6;
+    --line: rgb(255 255 255 / .12); --line-strong: rgb(255 255 255 / .28); --link: #2997ff;
+    --fill: rgb(255 255 255 / .09); --fill-hover: rgb(255 255 255 / .16); --danger: #ff453a;
+    --glass: rgb(28 28 30 / .72); --card: rgb(36 36 38 / .66); --glow: 1;
+    --shadow: 0 1px 2px rgb(0 0 0 / .4), 0 12px 32px rgb(0 0 0 / .5);
+  }
+
+  * { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; } /* minimal scrollbars: a thin faint thumb, no track */
+  [hidden] { display: none !important; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Helvetica, Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  body::before { /* soft drifting colour behind everything */
+    content: ""; position: fixed; inset: -20vmax; z-index: -1; pointer-events: none; opacity: var(--glow);
+    background:
+      radial-gradient(40vmax 40vmax at 22% 22%, rgb(255 214 10 / .22), transparent 60%),
+      radial-gradient(36vmax 36vmax at 80% 30%, rgb(255 55 95 / .14), transparent 60%),
+      radial-gradient(42vmax 42vmax at 52% 86%, rgb(100 210 255 / .18), transparent 60%);
+    animation: drift 24s ease-in-out infinite alternate;
+  }
+  @keyframes drift { to { transform: translate3d(4vmax, -3vmax, 0) rotate(8deg); } }
+  @keyframes rise { from { opacity: 0; transform: translateY(10px) scale(.99); } }
+  @keyframes sweep { from { transform: scaleX(0); } }
+
+  a { color: var(--link); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  button, input, textarea { font: inherit; color: inherit; }
+  :focus-visible { outline: 3px solid rgb(0 113 227 / .55); outline-offset: 2px; }
+  h2 { font-size: 13px; font-weight: 600; color: var(--muted); margin: 36px 4px 10px; }
+  label { display: block; margin: 0 0 14px; font-size: 13px; color: var(--muted); }
+  .hint { font-size: 12px; color: var(--muted); margin: 0; }
+  .err { display: flex; gap: 8px; margin: 0; padding: 9px 12px; border-radius: 12px; font-size: 13px; color: var(--danger); background: color-mix(in srgb, var(--danger) 11%, transparent); }
+  .err::before { content: ""; flex: none; width: 16px; height: 16px; margin-top: 1px; background: currentColor; -webkit-mask: url(/icons/triangle-alert.svg) center / contain no-repeat; mask: url(/icons/triangle-alert.svg) center / contain no-repeat; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  @keyframes spin { to { transform: rotate(1turn); } }
+  .spin { animation: spin 1s linear infinite; }
+  .err:empty { display: none; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+
+  button {
+    border: 0; border-radius: 980px; padding: 7px 15px; font-weight: 500; cursor: pointer;
+    background: var(--fill); color: var(--text); transition: background .2s, transform .15s var(--ease), box-shadow .2s, opacity .2s;
+  }
+  button:hover { background: var(--fill-hover); }
+  button, .withIc { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+  /* Lucide icons, served from /icons/<name>.svg and tinted with the text colour. */
+  .ic { display: inline-block; flex: none; width: 1.15em; height: 1.15em; background: currentColor; -webkit-mask: var(--i) center / contain no-repeat; mask: var(--i) center / contain no-repeat; vertical-align: -.2em; }
+  button:active { transform: scale(.96); }
+  button:disabled { opacity: .35; cursor: default; }
+  button.primary { /* highlighter yellow with ink text */
+    background: linear-gradient(180deg, #ffe14d, #ffd60a); color: #1d1d1f; padding: 10px 22px; font-weight: 600;
+    box-shadow: 0 6px 18px rgb(255 180 0 / .32);
+  }
+  button.primary:hover { background: linear-gradient(180deg, #ffe866, #ffdb29); transform: translateY(-1px); box-shadow: 0 9px 24px rgb(255 180 0 / .42); }
+  button.quiet { background: none; color: var(--muted); padding: 6px 10px; }
+  button.quiet:hover { background: var(--fill); color: var(--text); }
+  button.danger, button.quiet.danger:hover { color: var(--danger); }
+  .round { width: 32px; height: 32px; padding: 0; display: grid; place-items: center; font-size: 17px; line-height: 1; flex: none; border-radius: 50%; }
+  a.round { background: var(--fill); color: var(--text); transition: background .2s, transform .15s var(--ease); }
+  a.round:hover { background: var(--fill-hover); transform: translateX(-2px); }
+  .fileBtn { /* a file picker that looks like the other buttons */
+    position: relative; display: inline-flex; gap: 6px; align-items: center; margin: 0; padding: 7px 15px; border-radius: 980px;
+    background: var(--fill); color: var(--text); font-size: 15px; font-weight: 500; cursor: pointer; transition: background .2s;
+  }
+  .fileBtn:hover { background: var(--fill-hover); }
+  .fileBtn:has(input:focus-visible) { outline: 3px solid rgb(0 113 227 / .55); outline-offset: 2px; }
+  .fileBtn input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+  input[type="text"], input[type="search"], input:not([type]) {
+    display: block; width: 100%; margin-top: 6px; padding: 10px 12px; font-size: 15px;
+    background: var(--surface); border: 1px solid var(--line); border-radius: 10px;
+  }
+  textarea {
+    display: block; width: 100%; margin: 8px 0; padding: 9px 12px; background: var(--bg);
+    font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; border: 1px solid var(--line); border-radius: 10px; resize: vertical;
+  }
+  progress { width: 100%; accent-color: #ffb800; }
+  summary { cursor: pointer; font-size: 13px; color: var(--link); }
+
+  /* ---------- home ---------- */
+  #home { max-width: 760px; margin: 0 auto; padding: 24px 20px 96px; }
+  .top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 64px; }
+  .brand { display: flex; gap: 10px; align-items: center; font-weight: 600; }
+  .brand b { width: 26px; height: 26px; border-radius: 7px; background: #ffd60a; color: #1d1d1f; display: grid; place-items: center; }
+  #home h1 { margin: 0; font-size: clamp(34px, 6.4vw, 54px); line-height: 1.05; letter-spacing: -.03em; font-weight: 700; text-wrap: balance; }
+  #home .lead { color: var(--muted); margin: 16px 0 0; font-size: 18px; max-width: 54ch; }
+  .hl { position: relative; display: inline-block; isolation: isolate; color: #1d1d1f; padding: 0 .14em; }
+  .hl::before { /* highlighter stroke drawn behind the word */
+    content: ""; position: absolute; inset: .1em 0 .04em; z-index: -1; border-radius: .16em .3em .2em .34em;
+    background: linear-gradient(100deg, #ffe14d, #ffc46b); transform: rotate(-1.2deg); transform-origin: left;
+    animation: swipe .8s .15s var(--ease) both;
+  }
+  @keyframes swipe { from { transform: rotate(-1.2deg) scaleX(0); } }
+
+  .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 40px 0 0; padding: 0; list-style: none; counter-reset: step; }
+  .steps li, #new, #sessions {
+    background: var(--card); box-shadow: 0 0 0 1px var(--line);
+    -webkit-backdrop-filter: saturate(160%) blur(24px); backdrop-filter: saturate(160%) blur(24px);
+  }
+  .steps li { counter-increment: step; display: flex; flex-direction: column; gap: 6px; padding: 16px; border-radius: 18px; animation: rise .5s var(--ease) both; }
+  .steps li:nth-child(1) { --c: #ffe14d; }
+  .steps li:nth-child(2) { --c: #ffa3c7; animation-delay: 70ms; }
+  .steps li:nth-child(3) { --c: #8fd6ff; animation-delay: 140ms; }
+  .steps li > b { width: 28px; height: 28px; margin-bottom: 6px; border-radius: 9px; display: grid; place-items: center; font-weight: 700; color: #1d1d1f; background: var(--c); }
+  .steps small { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  .steps strong { font-size: 15px; margin-top: -4px; }
+  .steps span { font-size: 13px; color: var(--muted); }
+  .steps button { align-self: flex-start; margin-top: auto; font-size: 13px; padding: 6px 13px; }
+
+  #new { padding: 20px; border-radius: 20px; }
+  #homeMsg, #homeProg { margin-top: 12px; }
+  .zone { /* drop area that is also the file picker */
+    position: relative; margin: 0 0 12px; padding: 24px 16px; text-align: center; cursor: pointer;
+    border: 1.5px dashed var(--line-strong); border-radius: 14px; transition: border-color .2s, background .2s;
+  }
+  .zone.busy { opacity: .5; cursor: progress; }
+  .zone:hover, .zone.over { border-color: #ffb800; background: rgb(255 214 10 / .09); }
+  .zone:has(input:focus-visible) { outline: 3px solid rgb(0 113 227 / .55); outline-offset: 2px; }
+  .zone > .ic { display: block; width: 26px; height: 26px; margin: 0 auto 6px; }
+  .zone strong { display: block; color: var(--text); font-size: 15px; }
+  .zone input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+  #chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+  #chips:empty { display: none; }
+  .chip { display: inline-flex; gap: 7px; align-items: center; max-width: 100%; padding: 4px 5px 4px 4px; border-radius: 980px; background: var(--fill); font-size: 13px; animation: rise .3s var(--ease) both; }
+  .chip b { display: inline-flex; gap: 4px; align-items: center; padding: 2px 8px; border-radius: 980px; font-size: 11px; color: #1d1d1f; background: var(--c); }
+  .chip button { width: 20px; height: 20px; padding: 0; flex: none; background: none; color: var(--muted); }
+  .chip button:hover { background: var(--fill-hover); color: var(--text); }
+  .chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #ready { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-bottom: 14px; font-size: 13px; }
+  #ready span { display: inline-flex; gap: 6px; align-items: center; opacity: .45; transition: opacity .3s, color .3s; }
+  #ready .ic { width: 17px; height: 17px; transition: background .3s; }
+  #ready .have { opacity: 1; }
+  #ready.all span { color: var(--text); }
+  #ready.all .ic { background: #1a9d4b; }
+
+  #sessions { list-style: none; margin: 0; padding: 0 20px; border-radius: 20px; }
+  #sessions li { position: relative; display: flex; gap: 12px; align-items: center; padding: 14px 0; animation: rise .4s var(--ease) both; animation-delay: calc(var(--i, 0) * 60ms); }
+  #sessions li + li { border-top: 1px solid var(--line); }
+  #sessions .none { color: var(--muted); justify-content: flex-start; }
+  #sessions .info a::after { content: ""; position: absolute; inset: 0; } /* the whole row opens the session */
+  #sessions li > button { position: relative; z-index: 1; }
+  #sessions .go { color: var(--muted); transition: transform .2s var(--ease), color .2s; }
+  #sessions li:hover .go { transform: translateX(3px); color: var(--text); }
+  #sessions li:hover .info a { text-decoration: underline; }
+  #sessions .miss { opacity: .3; }
+  #sessions .tile {
+    flex: none; width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center;
+    color: #fff; font-weight: 700; font-size: 18px; text-shadow: 0 1px 2px rgb(0 0 0 / .25);
+    background: linear-gradient(135deg, hsl(var(--h) 85% 60%), hsl(calc(var(--h) + 45) 85% 52%));
+  }
+  #sessions .info { flex: 1; min-width: 0; }
+  #sessions .info a { display: block; font-size: 17px; font-weight: 500; color: var(--text); overflow-wrap: anywhere; }
+  #sessions .info input { margin: 0; padding: 5px 9px; font-size: 16px; }
+  #sessions .bar { height: 4px; margin: 6px 0 5px; border-radius: 2px; background: var(--fill); overflow: hidden; }
+  #sessions .bar i {
+    display: block; height: 100%; border-radius: 2px; transform-origin: left;
+    background: linear-gradient(90deg, hsl(var(--h) 85% 60%), hsl(calc(var(--h) + 45) 85% 52%));
+    animation: sweep .8s var(--ease) both; animation-delay: calc(var(--i, 0) * 60ms + 200ms);
+  }
+  #sessions small { display: flex; gap: 7px; align-items: center; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+
+  /* ---------- player ---------- */
+  #player { display: grid; grid-template: "side doc" minmax(0, 1fr) "dock dock" auto / 360px minmax(0, 1fr); height: 100vh; height: 100dvh; }
+  aside { grid-area: side; display: flex; flex-direction: column; gap: 14px; padding: 16px; overflow: hidden; background: var(--surface); border-right: 1px solid var(--line); }
+  /* The name, the video and the filter stay put; only the part below them scrolls. It reaches the panel's edges so the scrollbar sits at the side. */
+  #scroll { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 14px; margin: 0 -16px -16px; padding: 0 16px 16px; overflow: auto; }
+  .head { display: flex; gap: 10px; align-items: center; }
+  .head h1 { flex: 1; min-width: 0; margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .search { position: relative; }
+  .search .ic { position: absolute; left: 11px; top: 50%; translate: 0 -50%; }
+  .search input { margin: 0; padding-left: 34px; }
+  #fileList { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 6px; font-size: 13px; }
+  #fileList li { display: flex; gap: 7px; overflow-wrap: anywhere; }
+  #fileList small { margin-left: auto; padding-left: 8px; color: var(--muted); white-space: nowrap; }
+  #fileList .ic { margin-top: 2px; color: var(--muted); }
+  aside label { margin: 0; }
+  video { width: 100%; background: #000; border-radius: 14px; box-shadow: var(--shadow); }
+  kbd { padding: 1px 6px; border-radius: 5px; font: 11px ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--fill); box-shadow: inset 0 -1px 0 var(--line-strong); }
+  .keys { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+
+  #list { list-style: none; margin: 0 -6px; padding: 0; }
+  #list button {
+    display: grid; grid-template-columns: 12px 1fr auto auto; column-gap: 9px; align-items: center; width: 100%; text-align: left;
+    padding: 9px 10px; border-radius: 12px; background: none; font-weight: 400;
+  }
+  #list button:hover { background: var(--fill); }
+  #list button:active { transform: none; }
+  #list .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--c); transition: transform .3s var(--ease); }
+  #list .topic { font-size: 15px; font-weight: 500; }
+  #list small { grid-column: 2 / -1; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  #list time { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  #list small .ic { margin-right: 4px; }
+  #list small + small { margin-top: 1px; }
+  #list .sec { display: flex; gap: 8px; align-items: center; margin: 16px 10px 4px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  #list .sec:first-child { margin-top: 4px; }
+  #list .sec::before { content: ""; width: 14px; height: 3px; border-radius: 2px; background: var(--c); }
+  #list .warn { color: var(--danger); }
+  #list li.done .topic { color: var(--muted); }
+  #list li.done .dot { width: 13px; height: 13px; margin-left: -2px; border-radius: 0; opacity: .8; -webkit-mask: url(/icons/check.svg) center / contain no-repeat; mask: url(/icons/check.svg) center / contain no-repeat; } /* played: a tick */
+  #list li.cur button { /* the row fills with its colour as the passage plays */
+    background: linear-gradient(90deg, color-mix(in srgb, var(--c) 36%, transparent) calc(var(--p, 0) * 100%), color-mix(in srgb, var(--c) 15%, transparent) 0);
+  }
+  #list li.cur .topic { font-weight: 600; }
+  /* Like song lyrics: the passage being played stands out and the rest step back.
+     Pointing at the list, or reaching it with the keyboard, brings every row back to full strength. */
+  #list li { transition: opacity .4s; }
+  #list:has(.cur):not(:hover):not(:has(:focus-visible)) li:not(.cur, .sec) { opacity: .5; }
+  #list li.cur button { transform: scale(1.03); box-shadow: 0 6px 18px rgb(0 0 0 / .12); }
+  #list li.cur .dot { transform: scale(1.3); }
+  .eq { display: none; gap: 2px; align-items: flex-end; height: 14px; }
+  .eq b { width: 3px; height: 100%; border-radius: 2px; background: var(--c); transform-origin: bottom; animation: eq .9s ease-in-out infinite alternate; }
+  .eq b:nth-child(2) { animation-delay: -.3s; }
+  .eq b:nth-child(3) { animation-delay: -.6s; }
+  @keyframes eq { from { transform: scaleY(.25); } to { transform: scaleY(1); } }
+  #player.playing #list li.cur .eq { display: flex; }
+
+  #doc { grid-area: doc; display: flex; flex-direction: column; min-width: 0; min-height: 0; position: relative; }
+  #bar { display: flex; gap: 8px; align-items: center; padding: 10px 16px; }
+  /* one tab per PDF, and "All" which shows whatever is needed right now */
+  #tabs { display: flex; gap: 6px; padding: 10px 16px 0; overflow-x: auto; scrollbar-width: none; }
+  .tab { flex: none; max-width: 220px; padding: 5px 12px; font-size: 13px; background: none; color: var(--muted); }
+  .tab span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tab[aria-pressed="true"] { background: var(--text); color: var(--bg); }
+  .tab.live::after { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: #ffd60a; animation: pulse 1.2s ease-in-out infinite alternate; } /* the recording is in this file now */
+  @keyframes pulse { from { opacity: .35; transform: scale(.8); } }
+  #doc:has(#tabs:not([hidden])) #page { padding-top: 112px; }
+  #page.multi { display: flex; flex-wrap: wrap; gap: 16px; justify-content: center; align-items: flex-start; }
+  .pane { margin: 0; }
+  .pane figcaption { display: none; margin: 0 2px 8px; font-size: 13px; color: var(--muted); }
+  #page.multi figcaption { display: block; }
+  #top {
+    position: absolute; inset: 0 0 auto 0; z-index: 2;
+    background: var(--glass); border-bottom: 1px solid var(--line);
+    -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px);
+  }
+  #pageNo { min-width: 56px; text-align: center; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--muted); }
+  #where { flex: 1; min-width: 0; text-align: center; font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .switch { display: flex; gap: 8px; align-items: center; margin: 0 0 0 6px; white-space: nowrap; cursor: pointer; }
+  .switch input { appearance: none; -webkit-appearance: none; position: relative; width: 38px; height: 22px; margin: 0; border-radius: 11px; background: var(--fill-hover); cursor: pointer; transition: background .25s; }
+  .switch input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / .3); transition: transform .25s var(--ease); }
+  .switch input:checked { background: #30d158; }
+  .switch input:checked::after { transform: translateX(16px); }
+  #page { flex: 1; overflow: auto; padding: 72px 20px 32px; }
+  #backTo { position: absolute; left: 0; right: 0; bottom: 18px; z-index: 2; width: max-content; margin: auto; animation: rise .3s var(--ease) both; }
+
+  .empty { max-width: 34ch; margin: 20vh auto 0; text-align: center; color: var(--muted); font-size: 17px; text-wrap: balance; }
+  .empty::before { /* small picture of a page with one highlighted line */
+    content: ""; display: block; width: 76px; height: 96px; margin: 0 auto 22px; border-radius: 10px; box-shadow: var(--shadow);
+    background:
+      linear-gradient(#ffe14d, #ffe14d) 14px 44px / 48px 9px no-repeat,
+      linear-gradient(#d2d2d7, #d2d2d7) 14px 18px / 36px 5px no-repeat,
+      linear-gradient(#d2d2d7, #d2d2d7) 14px 31px / 48px 5px no-repeat,
+      linear-gradient(#d2d2d7, #d2d2d7) 14px 62px / 42px 5px no-repeat,
+      linear-gradient(#d2d2d7, #d2d2d7) 14px 75px / 30px 5px no-repeat, #fff;
+    animation: float 4s ease-in-out infinite alternate;
+  }
+  @keyframes float { to { transform: translateY(-8px) rotate(-2deg); } }
+
+  .sheet { position: relative; margin: 0 auto; background: #fff; border-radius: 6px; overflow: hidden; box-shadow: var(--shadow); }
+  .sheet.fresh { animation: rise .35s var(--ease) both; }
+  .sheet canvas { display: block; }
+  /* Current passage: filled in its pen colour. Other passages on the page: a coloured underline,
+     so the page stays clean; they fill in when pointed at. Multiply keeps the page's text black. */
+  .sheet mark { position: absolute; pointer-events: none; border-radius: 3px; mix-blend-mode: multiply; background: none; box-shadow: inset 0 -3px 0 var(--c, #ffe14d); transition: background .2s; }
+  .sheet mark.hot { background: color-mix(in srgb, var(--c, #ffe14d) 45%, white); }
+  .sheet mark.now { background: var(--c, #ffe14d); box-shadow: none; }
+  .sheet.fresh mark.now { /* the highlight is drawn across each line in turn */
+    transform-origin: left center; animation: sweep .5s var(--ease) both; animation-delay: calc(var(--i, 0) * 110ms + 150ms);
+  }
+  .sheet.jump, .sheet.jump .textLayer span { cursor: pointer; }
+  /* The page steps back around the current passage. Multiply: the grey darkens the page,
+     and the white patches leave the passage exactly as it was. */
+  .shade { position: absolute; inset: 0; pointer-events: none; mix-blend-mode: multiply; background: #c4c4c4; }
+  .shade i { position: absolute; box-sizing: content-box; margin: -4px; padding: 4px; border-radius: 6px; background: #fff; }
+  .sheet.fresh .shade { animation: fade .6s both; }
+  @keyframes fade { from { opacity: 0; } }
+
+  /* transport dock: the scrubber is the coloured map of the passages */
+  #dock {
+    grid-area: dock; display: grid; grid-template-columns: auto minmax(150px, 250px) minmax(0, 1fr) auto auto; gap: 18px; align-items: center;
+    padding: 10px 18px; background: var(--glass); border-top: 1px solid var(--line);
+    -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px);
+  }
+  .transport { display: flex; gap: 4px; align-items: center; }
+  .transport .quiet { padding: 6px 8px; }
+  #play { margin: 0 4px; }
+  .transport .round { font-size: 12px; font-weight: 600; width: 36px; height: 36px; }
+  #play { width: 46px; height: 46px; color: #1d1d1f; background: linear-gradient(180deg, #ffe14d, #ffd60a); box-shadow: 0 6px 18px rgb(255 180 0 / .32); }
+  #play:hover { background: linear-gradient(180deg, #ffe866, #ffdb29); }
+  #play .ic { width: 22px; height: 22px; }
+  #play .pause, #player.playing #play .play { display: none; }
+  #player.playing #play .pause { display: block; }
+  .now { min-width: 0; display: flex; flex-direction: column; }
+  .now > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #nowTopic { font-weight: 600; }
+  #nowTopic::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 8px; border-radius: 50%; background: var(--c, var(--muted)); transition: background .3s; }
+  #upNext { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; min-height: 17px; }
+  #scrub { position: relative; height: 32px; }
+  #scrub:has(#seek:focus-visible) { outline: 3px solid rgb(0 113 227 / .55); outline-offset: 3px; border-radius: 8px; }
+  #timeline { position: absolute; inset: 11px 0; display: flex; gap: 2px; transition: inset .2s var(--ease); }
+  #scrub:hover #timeline { inset: 9px 0; }
+  #timeline div { flex: 1 1 0; min-width: 0; border-radius: 5px; overflow: hidden; background: color-mix(in srgb, var(--c, var(--muted)) 30%, transparent); }
+  #timeline i { display: block; width: 0; height: 100%; background: var(--c, var(--muted)); }
+  #head { position: absolute; top: 4px; bottom: 4px; left: calc(var(--pos, 0) * 100%); width: 4px; margin-left: -2px; border-radius: 2px; background: var(--text); box-shadow: 0 0 0 2px var(--surface), 0 2px 6px rgb(0 0 0 / .35); pointer-events: none; }
+  #seek { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+  #tip { position: absolute; bottom: calc(100% + 6px); transform: translateX(-50%); padding: 5px 10px; border-radius: 8px; background: var(--text); color: var(--bg); font-size: 12px; white-space: nowrap; pointer-events: none; }
+  #time { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  #speed { min-width: 58px; font-variant-numeric: tabular-nums; }
+
+  #drop { /* shown while files are dragged over the window */
+    position: fixed; inset: 14px; z-index: 10; display: grid; place-items: center; pointer-events: none;
+    border: 2px dashed #ffb800; border-radius: 26px; background: var(--glass); font-size: 22px; font-weight: 600;
+    -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); animation: rise .2s var(--ease) both;
+  }
+
+  @media (max-width: 800px) {
+    .steps { grid-template-columns: 1fr; }
+    #player { grid-template: "doc" 62dvh "side" auto "dock" auto / minmax(0, 1fr); height: auto; }
+    aside { border-right: 0; border-top: 1px solid var(--line); overflow: visible; }
+    #scroll { overflow: visible; }
+    #dock { position: sticky; bottom: 0; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 10px 12px; }
+    #scrub { grid-column: 1 / -1; order: -1; }
+    #where { visibility: hidden; }
+    #zoomPct, #prevP, #nextP { display: none; }
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    #top, #dock, #drop, .steps li, #new, #sessions { background: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
+</style>
+</head>
+<body>
+
+<main id="home" hidden>
+  <div class="top">
+    <span class="brand"><b><i class="ic" data-icon="highlighter" aria-hidden="true"></i></b>Context Highlighter</span>
+    <button class="themeBtn round quiet"></button>
+  </div>
+  <h1>The right passage, <span class="hl">highlighted</span> as you listen.</h1>
+  <p class="lead">Play a lecture, a meeting or a podcast. The page it is talking about opens by itself, with the exact words marked.</p>
+  <ol class="steps">
+    <li><b><i class="ic" data-icon="clipboard-copy" aria-hidden="true"></i></b><small>Step 1</small><strong>Copy the prompt</strong><span>It tells an AI how to match the recording to your PDFs.</span><button class="copyPrompt"></button></li>
+    <li><b><i class="ic" data-icon="sparkles" aria-hidden="true"></i></b><small>Step 2</small><strong>Ask an AI</strong><span>Send it the prompt, your PDFs and the recording. It answers with one zip file.</span></li>
+    <li><b><i class="ic" data-icon="folder-plus" aria-hidden="true"></i></b><small>Step 3</small><strong>Create a session</strong><span>Drop the zip below. The files in it are sorted for you.</span></li>
+  </ol>
+
+  <h2>New session</h2>
+  <form id="new">
+    <label>Session name <input name="name" required maxlength="100" autocomplete="off"></label>
+    <label class="zone" id="zone">
+      <i class="ic" data-icon="upload" aria-hidden="true"></i>
+      <strong>Drop files here, or click to choose</strong>
+      The zip from the AI, or PDFs, one audio or video file and navigation.md
+      <input name="files" type="file" multiple accept=".zip,.pdf,.md,.txt,audio/*,video/*">
+    </label>
+    <div id="chips"></div>
+    <p id="ready" class="hint"></p>
+    <button class="primary"><i class="ic" data-icon="plus" aria-hidden="true"></i>Create session</button>
+  </form>
+  <progress id="homeProg" hidden></progress>
+  <p id="homeMsg" class="err" role="status"></p>
+
+  <h2>Sessions</h2>
+  <ul id="sessions"></ul>
+</main>
+
+<div id="player" hidden>
+  <aside>
+    <div class="head">
+      <a href="#" class="round" aria-label="All sessions" title="All sessions"><i class="ic" data-icon="arrow-left" aria-hidden="true"></i></a>
+      <h1 id="title"></h1>
+      <button class="themeBtn round quiet"></button>
+    </div>
+    <video id="media" playsinline hidden></video>
+    <p id="msg" class="err" role="status"></p>
+    <label class="search" id="filterBox"><i class="ic" data-icon="search" aria-hidden="true"></i><input id="filter" type="search" placeholder="Filter topics" aria-label="Filter topics"></label>
+    <div id="scroll">
+    <ol id="list"></ol>
+    <details id="files">
+      <summary><i class="ic" data-icon="folder-open" aria-hidden="true"></i> Files and navigation</summary>
+      <ul id="fileList"></ul>
+      <label class="fileBtn"><i class="ic" data-icon="upload" aria-hidden="true"></i>Add files or a zip<input id="add" type="file" multiple accept=".zip,.pdf,.md,.txt,audio/*,video/*"></label>
+      <p class="hint" style="margin-top:6px">Or drop them anywhere on the page.</p>
+      <progress id="prog" hidden></progress>
+      <label for="paste" style="margin-top:14px">Or paste the AI's navigation answer here</label>
+      <textarea id="paste" rows="6" spellcheck="false"></textarea>
+      <div class="row"><button id="pasteSave"><i class="ic" data-icon="save" aria-hidden="true"></i>Save navigation</button><button class="copyPrompt"></button></div>
+    </details>
+    <p class="hint keys">
+      <span><kbd>Space</kbd> play or pause</span><span><kbd>&larr;</kbd> <kbd>&rarr;</kbd> 5 seconds</span>
+      <span><kbd>&uarr;</kbd> <kbd>&darr;</kbd> previous or next passage</span><span>Click a mark in the PDF to jump there</span>
+    </p>
+    </div>
+  </aside>
+
+  <section id="doc">
+    <div id="top">
+    <div id="tabs" hidden></div>
+    <div id="bar">
+      <button id="prev" class="round" aria-label="Previous page"><i class="ic" data-icon="chevron-left" aria-hidden="true"></i></button>
+      <span id="pageNo"></span>
+      <button id="next" class="round" aria-label="Next page"><i class="ic" data-icon="chevron-right" aria-hidden="true"></i></button>
+      <span id="where" role="status"></span>
+      <button id="zoomOut" class="round" aria-label="Zoom out"><i class="ic" data-icon="zoom-out" aria-hidden="true"></i></button>
+      <button id="zoomPct" class="quiet" aria-label="Reset zoom" title="Reset zoom">100%</button>
+      <button id="zoomIn" class="round" aria-label="Zoom in"><i class="ic" data-icon="zoom-in" aria-hidden="true"></i></button>
+      <label class="switch"><input id="follow" type="checkbox" checked> <i class="ic" data-icon="locate-fixed" aria-hidden="true"></i> Follow</label>
+    </div>
+    </div>
+    <div id="page"></div>
+    <button id="backTo" class="primary" hidden><i class="ic" data-icon="locate-fixed" aria-hidden="true"></i>Back to the current passage</button>
+  </section>
+
+  <footer id="dock">
+    <div class="transport">
+      <button id="prevP" class="round quiet" aria-label="Previous passage" title="Previous passage"><i class="ic" data-icon="skip-back" aria-hidden="true"></i></button>
+      <button id="back10" class="quiet" aria-label="Back 10 seconds"><i class="ic" data-icon="rotate-ccw" aria-hidden="true"></i>10</button>
+      <button id="play" class="round" aria-label="Play or pause">
+        <i class="ic play" data-icon="play" aria-hidden="true"></i><i class="ic pause" data-icon="pause" aria-hidden="true"></i>
+      </button>
+      <button id="fwd10" class="quiet" aria-label="Forward 10 seconds">10<i class="ic" data-icon="rotate-cw" aria-hidden="true"></i></button>
+      <button id="nextP" class="round quiet" aria-label="Next passage" title="Next passage"><i class="ic" data-icon="skip-forward" aria-hidden="true"></i></button>
+    </div>
+    <div class="now"><span id="nowTopic"></span><span id="upNext"></span></div>
+    <div id="scrub">
+      <div id="timeline" aria-hidden="true"></div>
+      <div id="head" aria-hidden="true"></div>
+      <div id="tip" aria-hidden="true" hidden></div>
+      <input id="seek" type="range" min="0" max="0" step="0.1" value="0" aria-label="Position in the recording">
+    </div>
+    <span id="time">0:00 / 0:00</span>
+    <button id="speed" aria-label="Playback speed">1&times;</button>
+  </footer>
+</div>
+
+<div id="drop" hidden><span class="withIc"><i class="ic" data-icon="upload" aria-hidden="true"></i>Drop files to add them</span></div>
+
+<script type="module">
+import * as pdfjs from '/pdfjs/legacy/build/pdf.min.mjs';
+import { parseNav, activeIndex, findQuote, indexItems } from '/nav.js';
+import { unzip } from '/zip.js';
+pdfjs.GlobalWorkerOptions.workerSrc = '/pdfjs/legacy/build/pdf.worker.min.mjs';
+
+const $ = id => document.getElementById(id);
+const el = (tag, props, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+const setIcon = (i, name) => (i.style.setProperty('--i', `url(/icons/${name}.svg)`), i);
+const icon = name => setIcon(el('i', { className: 'ic', ariaHidden: 'true' }), name);
+const face = (button, name, text) => button.replaceChildren(icon(name), text); // icon + label
+for (const i of document.querySelectorAll('[data-icon]')) setIcon(i, i.dataset.icon);
+const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+const unit = n => Math.min(1, Math.max(0, n));
+const glide = () => matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'; // animated scrolling, unless the user turned motion off
+const media = $('media');
+let S = null; // the open session
+// Highlighter-pen colours; sections take them in turn.
+const COLORS = ['#ffe14d', '#8ef0a7', '#ffa3c7', '#8fd6ff', '#ffc46b', '#d3b0ff'];
+const KINDS = { pdf: 'pdf', md: 'nav', txt: 'nav', mp3: 'media', m4a: 'media', wav: 'media', ogg: 'media', mp4: 'media', webm: 'media', mov: 'media' };
+const kindOf = name => KINDS[name.split('.').pop().toLowerCase()];
+const KIND = { pdf: ['PDF', '#ffa3c7', 'file-text'], media: ['Recording', '#8fd6ff', 'audio-lines'], nav: ['Navigation', '#ffe14d', 'route'] }; // label, colour, icon
+const summary = files => {
+  const n = files.filter(f => f.kind === 'pdf').length;
+  return [n ? `${n} PDF${n > 1 ? 's' : ''}` : 'no PDFs yet', files.some(f => f.kind === 'media') ? 'recording' : 'no recording yet',
+    files.some(f => f.kind === 'nav') ? 'navigation' : 'no navigation yet'].join(' · ');
+};
+
+async function api(method, url, body) {
+  const r = await fetch(url, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body && JSON.stringify(body) });
+  if (!r.ok) throw new Error(await r.text() || r.statusText);
+  return r.status === 204 ? null : r.json();
+}
+
+// XMLHttpRequest, not fetch: it is the one that reports upload progress, which matters for large recordings.
+function put(id, file, prog) {
+  return new Promise((ok, fail) => {
+    const x = new XMLHttpRequest();
+    x.open('PUT', `/api/sessions/${id}/files/${encodeURIComponent(file.name)}`);
+    x.upload.onprogress = e => { prog.max = e.total; prog.value = e.loaded; };
+    x.onload = () => x.status < 300 ? ok() : fail(new Error(`${file.name}: ${x.responseText || x.status}`));
+    x.onerror = () => fail(new Error(`${file.name}: upload failed`));
+    x.send(file);
+  });
+}
+// Zips are opened here in the browser, so what is inside goes through the same checks as loose files.
+// Folders are flattened. A session has one navigation file: when several are offered, the one with the most rows wins.
+async function expand(list) {
+  let out = [];
+  for (const f of list) {
+    if (!/\.zip$/i.test(f.name)) { out.push(f); continue; }
+    const inside = (await unzip(f)).filter(e => kindOf(e.name));
+    if (!inside.length) throw new Error(`${f.name} has no PDF, recording or navigation file in it.`);
+    for (const e of inside) out.push(new File([await e.blob()], e.name));
+  }
+  out = [...new Map(out.map(f => [f.name.toLowerCase(), f])).values()]; // the same name twice: the later one counts
+  const navs = out.filter(f => kindOf(f.name) === 'nav');
+  if (navs.length < 2) return out;
+  const rows = await Promise.all(navs.map(async f => parseNav(await f.text()).length));
+  const best = navs[rows.indexOf(Math.max(...rows))];
+  return out.filter(f => kindOf(f.name) !== 'nav' || f === best);
+}
+async function uploadAll(id, files, prog) {
+  prog.hidden = false;
+  try { for (const f of files) await put(id, f, prog); }
+  finally { prog.hidden = true; }
+}
+
+for (const b of document.querySelectorAll('.copyPrompt')) face(b, 'copy', 'Copy the AI prompt'), b.onclick = async () => {
+  try {
+    const text = await (await fetch('/navigation-prompt.md')).text();
+    await navigator.clipboard.writeText(text.slice(text.indexOf('\n---\n') + 5).trim());
+    face(b, 'check', 'Copied');
+    setTimeout(() => face(b, 'copy', 'Copy the AI prompt'), 2000);
+  } catch { window.open('/navigation-prompt.md'); } // no clipboard access: show the prompt instead
+};
+
+// ---------- theme: follows the system unless the user picks one ----------
+
+function setTheme(t) {
+  if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme;
+  try { localStorage.theme = t; } catch {}
+  for (const b of document.querySelectorAll('.themeBtn')) b.replaceChildren(icon({ light: 'sun', dark: 'moon' }[t] || 'sun-moon')), b.title = b.ariaLabel = `Theme: ${t || 'auto'}. Click to change.`;
+}
+for (const b of document.querySelectorAll('.themeBtn')) b.onclick = () => {
+  const order = ['', 'light', 'dark'];
+  setTheme(order[(order.indexOf(document.documentElement.dataset.theme || '') + 1) % 3]);
+};
+setTheme(document.documentElement.dataset.theme || '');
+
+// ---------- session list ----------
+
+async function showHome() {
+  S = null;
+  media.pause(); media.removeAttribute('src'); media.load();
+  document.title = 'Context Highlighter';
+  const sessions = await api('GET', '/api/sessions');
+  $('sessions').replaceChildren(...sessions.map((s, i) => {
+    const fill = el('i', {});
+    fill.style.width = (s.duration ? Math.min(100, s.position / s.duration * 100) : 0) + '%';
+    const name = el('a', { href: `#/s/${s.id}` }, s.name);
+    const progress = !s.position ? 'not started' : s.duration ? `${clock(s.position)} of ${clock(s.duration)}` : `stopped at ${clock(s.position)}`;
+    // Rename in place: the name turns into a text field. Enter or leaving it saves, Escape cancels.
+    const rename = el('button', { className: 'round quiet', title: 'Rename', ariaLabel: `Rename ${s.name}`, onclick: () => {
+      const input = el('input', { value: s.name, maxLength: 100, ariaLabel: 'Session name' });
+      let ended = false;
+      const end = async keep => {
+        if (ended) return;
+        ended = true;
+        const v = input.value.trim();
+        if (keep && v && v !== s.name) await api('PATCH', `/api/sessions/${s.id}`, { name: v }).catch(e => { $('homeMsg').textContent = e.message; });
+        showHome();
+      };
+      input.onkeydown = ev => { if (ev.key === 'Enter') end(true); else if (ev.key === 'Escape') end(false); };
+      input.onblur = () => end(true);
+      name.replaceWith(input);
+      input.focus(); input.select();
+    } }, icon('pencil'));
+    // Delete asks once more on the button itself, instead of a pop-up.
+    let armed = false;
+    const del = el('button', { className: 'round quiet danger', title: 'Delete', ariaLabel: `Delete ${s.name}`, onclick: async () => {
+      if (!armed) {
+        armed = true; del.className = 'quiet danger'; face(del, 'trash-2', 'Confirm delete');
+        setTimeout(() => { armed = false; del.className = 'round quiet danger'; del.replaceChildren(icon('trash-2')); }, 3000);
+        return;
+      }
+      await api('DELETE', `/api/sessions/${s.id}`);
+      showHome();
+    } }, icon('trash-2'));
+    const li = el('li', {},
+      el('span', { className: 'tile', ariaHidden: 'true' }, (s.name.trim()[0] || '?').toUpperCase()),
+      el('div', { className: 'info' }, name, el('div', { className: 'bar' }, fill), el('small', {}, progress,
+        ...['media', 'nav', 'pdf'].map(k => { const i = icon(KIND[k][2]); i.classList.toggle('miss', !s.files.some(f => f.kind === k)); return i; }),
+        el('span', { className: 'sr' }, summary(s.files)))),
+      rename, del, Object.assign(icon('chevron-right'), { className: 'ic go' }));
+    li.style.setProperty('--i', i);
+    li.style.setProperty('--h', s.id * 67 % 360);
+    return li;
+  }));
+  if (!sessions.length) $('sessions').append(el('li', { className: 'none withIc' }, icon('inbox'), 'No sessions yet. Create one above to get started.'));
+}
+
+const picker = $('new').elements.files;
+function showChips() {
+  chosen = [...picker.files];
+  const files = chosen.map(f => ({ name: f.name, kind: kindOf(f.name) }));
+  // The session name fills itself in from the recording (or first PDF) until the user types their own.
+  const name = $('new').elements.name, lead = files.find(f => f.kind === 'media') || files.find(f => f.kind === 'pdf');
+  if (lead && (!name.value || name.value === name.dataset.auto)) name.value = name.dataset.auto = lead.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim().slice(0, 100);
+  $('chips').replaceChildren(...files.map((f, n) => {
+    const [label, c, ic] = KIND[f.kind] || ['Not supported', '#d2d2d7', 'file-x'];
+    const remove = el('button', { type: 'button', className: 'round', ariaLabel: `Remove ${f.name}`, title: 'Remove', onclick: () => {
+      const keep = new DataTransfer();
+      [...picker.files].forEach((file, k) => { if (k !== n) keep.items.add(file); });
+      picker.files = keep.files; showChips();
+    } }, icon('x'));
+    const chip = el('span', { className: 'chip' }, el('b', {}, icon(ic), label), el('span', {}, f.name), remove);
+    chip.style.setProperty('--c', c);
+    return chip;
+  }));
+  // Faint grey tick = missing, solid grey = given, all three given = green.
+  const need = [['media', 'Audio or video'], ['nav', 'Navigation file'], ['pdf', 'PDFs']];
+  const have = k => files.some(f => f.kind === k);
+  $('ready').classList.toggle('all', need.every(([k]) => have(k)));
+  $('ready').replaceChildren(...need.map(([k, label]) =>
+    el('span', { className: have(k) ? 'have' : '', title: have(k) ? 'Added' : 'Not added yet' }, icon('circle-check'), label)));
+}
+// Files are added to the ones already chosen (each chip has a remove button), and zips are unpacked.
+async function take(list) {
+  const had = [...picker.files].filter(f => ![...list].includes(f));
+  $('homeMsg').textContent = '';
+  $('zone').classList.add('busy');
+  try {
+    const all = new DataTransfer();
+    for (const f of await expand([...had, ...list])) all.items.add(f);
+    picker.files = all.files;
+  } catch (e) { $('homeMsg').textContent = e.message; }
+  $('zone').classList.remove('busy');
+  showChips();
+}
+let chosen = []; // what was in the picker before the user picked again
+picker.onchange = async () => { const fresh = [...picker.files], keep = new DataTransfer(); chosen.forEach(f => keep.items.add(f)); fresh.forEach(f => keep.items.add(f)); picker.files = keep.files; await take(fresh); };
+showChips();
+
+$('new').onsubmit = async ev => {
+  ev.preventDefault();
+  const form = ev.target;
+  $('homeMsg').textContent = '';
+  let id;
+  const go = form.querySelector('button.primary');
+  go.disabled = true; face(go, 'loader-circle', 'Uploading…'); go.firstChild.classList.add('spin');
+  try {
+    ({ id } = await api('POST', '/api/sessions', { name: form.name.value }));
+    await uploadAll(id, [...picker.files].filter(f => kindOf(f.name)), $('homeProg')); // unsupported files are left out
+    form.reset(); showChips();
+    location.hash = `#/s/${id}`;
+  } catch (e) {
+    $('homeMsg').textContent = e.message + (id ? ' The session was created; open it to add the files again.' : '');
+    showHome();
+  } finally { go.disabled = false; face(go, 'plus', 'Create session'); }
+};
+
+// Files dragged onto the window: on the home screen they fill the new-session form, in a session they are added to it.
+let dragDepth = 0;
+const hasFiles = ev => [...(ev.dataTransfer?.types || [])].includes('Files');
+addEventListener('dragenter', ev => { if (hasFiles(ev)) { dragDepth++; $('drop').hidden = false; } });
+addEventListener('dragleave', ev => { if (hasFiles(ev) && --dragDepth <= 0) { dragDepth = 0; $('drop').hidden = true; } });
+addEventListener('dragover', ev => { if (hasFiles(ev)) ev.preventDefault(); });
+addEventListener('drop', ev => {
+  if (!hasFiles(ev)) return;
+  ev.preventDefault();
+  dragDepth = 0; $('drop').hidden = true;
+  const files = ev.dataTransfer.files;
+  if (S) reload(S.id, async () => uploadAll(S.id, await expand(files), $('prog')));
+  else { const keep = new DataTransfer(); [...chosen, ...files].forEach(f => keep.items.add(f)); picker.files = keep.files; take([...files]).then(() => $('new').elements.name.focus()); }
+});
+
+// ---------- player ----------
+
+async function openSession(id) {
+  const s = await api('GET', `/api/sessions/${id}`);
+  const me = S = { id, nav: [], segs: [], pdfs: new Map(), cur: -1, shown: -1, token: 0, zoom: 1, ready: false, lastSave: Date.now(), view: null, tab: 'all' };
+  $('title').textContent = $('nowTopic').textContent = document.title = s.name;
+  $('dock').style.removeProperty('--c');
+  $('page').replaceChildren(el('p', { className: 'empty' }, 'The matching page appears here as the recording plays.'));
+  $('where').textContent = $('pageNo').textContent = $('upNext').textContent = '';
+  $('filter').value = '';
+  $('zoomPct').textContent = '100%';
+  const order = ['media', 'nav', 'pdf']; // recording, navigation, then the PDFs by name
+  $('fileList').replaceChildren(...[...s.files].sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind)).map(f =>
+    el('li', {}, icon(KIND[f.kind]?.[2] || 'file-x'), f.name, el('small', { title: f.shared ? 'The same file is in another session. It is stored once.' : '' }, KIND[f.kind]?.[0] + (f.shared ? ' · shared' : '')))));
+  $('backTo').hidden = true;
+  const url = f => `/files/${id}/${encodeURIComponent(f.name)}`;
+  for (const f of s.files) if (f.kind === 'pdf') me.pdfs.set(f.name.toLowerCase(), { name: f.name, url: url(f), text: {} });
+  $('tabs').replaceChildren(...[['all', 'layers', 'All'], ...[...me.pdfs].map(([k, e]) => [k, 'file-text', e.name.replace(/\.pdf$/i, '')])].map(([k, ic, label]) => {
+    const b = el('button', { className: 'tab', title: label, onclick: () => setTab(k) }, icon(ic), el('span', {}, label));
+    b.dataset.k = k;
+    return b;
+  }));
+  $('tabs').hidden = me.pdfs.size < 2;
+  markTabs(me);
+  const navFile = s.files.find(f => f.kind === 'nav'), mediaFile = s.files.find(f => f.kind === 'media');
+  const navText = navFile ? await (await fetch(url(navFile))).text() : '';
+  if (S !== me) return;
+  me.nav = parseNav(navText);
+  $('paste').value = navText;
+
+  // One list row per moment: the topic and time once, then a line for each document shown at that moment.
+  // One colour per moment, or per section when the navigation has a section column; sections get a heading.
+  const hues = new Map(), items = [];
+  let heading;
+  for (const e of me.nav) {
+    const first = me.nav.find(r => r.t === e.t);
+    const sec = (first.section || String(e.t)).toLowerCase();
+    if (!hues.has(sec)) hues.set(sec, COLORS[hues.size % COLORS.length]);
+    e.c = hues.get(sec);
+    if (first === e) {
+      if (e.section && sec !== heading) {
+        heading = sec;
+        const h = el('li', { className: 'sec' }, e.section);
+        h.style.setProperty('--c', e.c);
+        items.push(h);
+      }
+      e.li = el('li', {}, el('button', { onclick: () => seek(e.t) },
+        el('span', { className: 'dot' }), el('span', { className: 'topic' }, e.topic || e.pdf),
+        el('span', { className: 'eq', ariaHidden: 'true' }, el('b', {}), el('b', {}), el('b', {})),
+        el('time', {}, e.time)));
+      e.li.style.setProperty('--c', e.c);
+      items.push(e.li);
+    } else e.li = first.li;
+    e.li.firstChild.append(el('small', {}, e.note = el('span', {}, place(me, e, e.page))));
+  }
+  $('list').replaceChildren(...items);
+  $('filterBox').hidden = me.nav.length < 8;
+
+  const missing = [...new Set(me.nav.map(e => e.pdf).filter(p => !me.pdfs.has(p.toLowerCase())))];
+  $('msg').textContent = [
+    !navFile && 'Add the navigation: paste the AI\'s answer below.',
+    navFile && !me.nav.length && 'No rows were found in the navigation file. Check its table format.',
+    !mediaFile && 'Add an audio or video file.',
+    missing.length && `PDF not uploaded yet: ${missing.join(', ')}.`,
+  ].filter(Boolean).join(' ');
+  $('files').open = !me.nav.length || !mediaFile;
+
+  media.onloadedmetadata = () => {
+    // Pick up where the user left off (from the start again if they had reached the end).
+    if (s.position > 0 && s.position < media.duration - 2) media.currentTime = s.position;
+    me.ready = true;
+    drawTimeline(me); // now the real length is known
+  };
+  // A video shows in the side panel with the browser's own controls (full screen, volume); audio needs no picture.
+  const isVideo = /\.(mp4|webm|mov)$/i.test(mediaFile?.name || '');
+  media.hidden = !isVideo;
+  media.controls = isVideo;
+  if (mediaFile) { media.src = url(mediaFile); media.load(); setSpeed(speed); }
+  drawTimeline(me);
+  show(activeIndex(me.nav, s.position));
+  checkAll(me);
+}
+
+// "Page 3", with the file name only when it is needed to tell PDFs apart.
+const place = (me, e, page) => me.pdfs.size > 1 || !me.pdfs.has(e.pdf.toLowerCase()) ? `${e.pdf.replace(/\.pdf$/i, '').replace(/_/g, ' ')} · page ${page}` : `Page ${page}`;
+
+const total = () => Number.isFinite(media.duration) ? media.duration : (S?.nav.length ? S.nav[S.nav.length - 1].t + 60 : 0);
+
+// The scrubber track: one coloured block per passage, as wide as the passage is long.
+function drawTimeline(me) {
+  const d = total();
+  me.segs = !me.nav.length || me.nav[0].t > 0 ? [{ t: 0 }, ...me.nav] : [...me.nav]; // grey block for time before the first passage
+  $('timeline').replaceChildren(...me.segs.map((g, i) => {
+    const block = el('div', {}, g.fill = el('i', {}));
+    if (g.c) block.style.setProperty('--c', g.c);
+    block.style.flexGrow = Math.max(0.001, (me.segs[i + 1] ? me.segs[i + 1].t : d) - g.t);
+    return block;
+  }));
+  $('seek').max = d;
+  tick();
+}
+
+// Everything that moves with the playhead. Runs every frame while playing, so it is smooth.
+function tick() {
+  if (!S) return;
+  const t = media.currentTime, d = total();
+  $('seek').value = t;
+  $('scrub').style.setProperty('--pos', d ? unit(t / d) : 0);
+  $('time').textContent = `${clock(t)} / ${clock(d)}`;
+  S.segs.forEach((g, i) => {
+    const end = S.segs[i + 1] ? S.segs[i + 1].t : d;
+    g.fill.style.width = unit((t - g.t) / (end - g.t || 1)) * 100 + '%';
+  });
+  const cur = S.nav[S.cur], next = S.nav[S.cur + 1];
+  for (const r of groupOf(S, S.cur)) r.li.style.setProperty('--p', unit((t - cur.t) / ((next ? next.t : d) - cur.t || 1)));
+  const up = next ? `Next: ${next.topic || next.pdf} in ${clock(Math.max(0, next.t - t))}` : '';
+  if ($('upNext').textContent !== up) $('upNext').textContent = up;
+}
+function loop() { tick(); if (S && !media.paused) requestAnimationFrame(loop); }
+
+function save() {
+  if (!S || !S.ready) return;
+  S.lastSave = Date.now();
+  fetch(`/api/sessions/${S.id}`, { method: 'PATCH', keepalive: true, headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ position: media.currentTime, ...(Number.isFinite(media.duration) && { duration: media.duration }) }) }).catch(() => {});
+}
+media.ontimeupdate = () => {
+  if (!S) return;
+  show(activeIndex(S.nav, media.currentTime));
+  tick();
+  if (Date.now() - S.lastSave > 5000) save();
+};
+media.onpause = save;
+media.onplay = loop;
+media.onclick = () => { if (!media.controls) toggle(); };
+for (const type of ['play', 'pause', 'ended']) media.addEventListener(type, () => $('player').classList.toggle('playing', !media.paused));
+addEventListener('pagehide', save);
+
+const toggle = () => { if (media.currentSrc) media.paused ? media.play() : media.pause(); };
+function seek(t) {
+  media.currentTime = unit(t / (total() || 1)) * total();
+  show(activeIndex(S.nav, media.currentTime));
+  tick();
+}
+$('play').onclick = toggle;
+const step = by => { // previous or next passage (rows with the same time count as one)
+  if (!S) return;
+  const t = S.nav[activeIndex(S.nav, media.currentTime)]?.t ?? -1;
+  const e = by > 0 ? S.nav.find(r => r.t > t) : S.nav.findLast(r => r.t < t);
+  if (e) seek(e.t);
+};
+$('prevP').onclick = () => step(-1);
+$('nextP').onclick = () => step(1);
+$('back10').onclick = () => seek(media.currentTime - 10);
+$('fwd10').onclick = () => seek(media.currentTime + 10);
+$('seek').oninput = ev => seek(+ev.target.value);
+
+const SPEEDS = [1, 1.25, 1.5, 2, 0.75];
+let speed = 1;
+try { speed = +localStorage.speed || 1; } catch {}
+function setSpeed(v) {
+  speed = media.defaultPlaybackRate = media.playbackRate = v;
+  try { localStorage.speed = v; } catch {}
+  face($('speed'), 'gauge', `${v}×`);
+}
+$('speed').onclick = () => setSpeed(SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length]);
+setSpeed(speed);
+
+// Hovering the scrubber says which passage is at that point.
+$('seek').onmousemove = ev => {
+  const box = $('scrub').getBoundingClientRect(), x = unit((ev.clientX - box.left) / box.width), t = x * total();
+  const e = S?.nav[activeIndex(S.nav, t)];
+  $('tip').textContent = clock(t) + (e ? ` · ${e.topic || e.pdf}` : '');
+  $('tip').hidden = false;
+  $('tip').style.left = Math.min(box.width - 60, Math.max(60, x * box.width)) + 'px';
+};
+$('seek').onmouseleave = () => { $('tip').hidden = true; };
+
+function show(i) {
+  if (!S || i < 0) return;
+  if (i !== S.cur) {
+    S.cur = i;
+    const e = S.nav[i];
+    S.nav.forEach(r => {
+      r.li.className = r.t === e.t ? 'cur' : r.t < e.t ? 'done' : '';
+      r.li.firstChild.setAttribute('aria-current', r.t === e.t);
+    });
+    const me = S;
+    Promise.all(groupOf(me, i).map(r => locate(me, r))).then(() => { if (S === me) markTabs(me); }, () => {});
+    const side = $('scroll'), a = side.getBoundingClientRect(), b = e.li.getBoundingClientRect();
+    side.scrollBy({ top: b.top - a.top - (a.height - b.height) / 2, behavior: glide() }); // the current row sits in the middle
+    $('nowTopic').textContent = e.topic || e.pdf;
+    $('dock').style.setProperty('--c', e.c);
+  }
+  if (!$('follow').checked || i === S.shown) return;
+  S.shown = i;
+  showNow().catch(oops);
+}
+
+const getDoc = entry => entry.doc ??= pdfjs.getDocument({
+  url: entry.url, cMapUrl: '/pdfjs/cmaps/', cMapPacked: true,
+  standardFontDataUrl: '/pdfjs/standard_fonts/', wasmUrl: '/pdfjs/wasm/', iccUrl: '/pdfjs/iccs/',
+}).promise;
+
+// Text of one page: `content` feeds the pdf.js text layer, `index` is what quotes are searched in.
+const pageText = (entry, doc, n) => entry.text[n] ??= doc.getPage(n).then(p => p.getTextContent()).then(content => {
+  content.items = content.items.filter(it => 'str' in it); // keeps item numbers equal to the text layer's
+  return { content, index: indexItems(content.items) };
+});
+
+// Where a navigation row really is: { entry, page, ranges, found, approx }. Worked out once per row.
+const locate = (me, e) => e.loc ??= (async () => {
+  const entry = me.pdfs.get(e.pdf.toLowerCase());
+  if (!entry) return e.at = { page: e.page, found: false, noPdf: true };
+  const doc = await getDoc(entry);
+  const page = Math.min(Math.max(e.page, 1), doc.numPages);
+  if (!e.quote) return e.at = { entry, page, found: true };
+  // The page number in navigation.md can be off (printed number vs. real position), and an AI can
+  // alter a quote: try the stated page first, then the others; exact wording first, then close wording.
+  const order = [page, ...Array.from({ length: doc.numPages }, (_, k) => k + 1).filter(n => n !== page)];
+  for (const fuzzy of [false, true]) for (const n of order) {
+    const ranges = findQuote((await pageText(entry, doc, n)).index, e.quote, fuzzy);
+    if (ranges) return e.at = { entry, page: n, ranges, found: true, approx: fuzzy };
+  }
+  return e.at = { entry, page, found: false };
+})();
+
+// Check every row in the background and flag the ones whose passage is not in the PDFs.
+async function checkAll(me) {
+  let bad = 0;
+  for (const e of me.nav) {
+    const at = await locate(me, e).catch(() => ({ page: e.page, found: false }));
+    if (S !== me) return;
+    if (!at.found) bad++;
+    e.note.replaceChildren(...(at.found ? [] : [icon('triangle-alert')]), place(me, e, at.page) + (at.noPdf ? ' · PDF not uploaded' : !at.found ? ' · passage not found' : at.approx ? ' · close match' : ''));
+    e.note.classList.toggle('warn', !at.found);
+  }
+  if (bad) $('msg').textContent = `${$('msg').textContent} ${bad} of ${me.nav.length} passages were not found.`.trim();
+  redraw();
+}
+
+const oops = err => { $('where').textContent = `Could not show the page: ${err.message}`; };
+const keyOf = entry => entry.name.toLowerCase();
+// Rows with the same time are needed together: their pages are shown side by side.
+const groupOf = (me, i) => i < 0 ? [] : me.nav.filter(r => r.t === me.nav[i].t);
+const inTab = (me, k) => groupOf(me, me.cur).some(r => r.at?.entry && keyOf(r.at.entry) === k);
+
+function markTabs(me) {
+  for (const b of $('tabs').children) {
+    b.setAttribute('aria-pressed', b.dataset.k === me.tab);
+    b.classList.toggle('live', inTab(me, b.dataset.k));
+  }
+}
+function setTab(k) {
+  const me = S;
+  me.tab = k;
+  markTabs(me);
+  if (k === 'all' || inTab(me, k)) { me.shown = me.cur; showNow().catch(oops); }
+  else { const entry = me.pdfs.get(k); draw([{ entry, n: entry.last || 1 }], 'top').catch(oops); } // where the user last was in this file
+}
+
+// Show what the recording needs right now. On "All": every document of this moment.
+// On a file's tab: only that file, so the view follows inside it and waits while the recording is elsewhere.
+async function showNow() {
+  const me = S, my = ++me.token;
+  const ats = await Promise.all(groupOf(me, me.cur).map(e => locate(me, e)));
+  if (S !== me || my !== me.token) return;
+  markTabs(me);
+  let panes = [];
+  for (const at of ats) if (at.entry && !panes.some(p => p.entry === at.entry && p.n === at.page)) panes.push({ entry: at.entry, n: at.page });
+  if (me.tab !== 'all') panes = panes.filter(p => keyOf(p.entry) === me.tab);
+  if (panes.length) return draw(panes, 'mark');
+  if (me.view) return draw(me.view.panes, 'keep'); // stay, but the old highlight is no longer the current one
+  if (me.tab !== 'all') return draw([{ entry: me.pdfs.get(me.tab), n: 1 }], 'top');
+}
+
+// Exact highlight boxes, measured from the text layer's own letters.
+function addMarks(sheet, layer, divs, row, now) {
+  const base = sheet.getBoundingClientRect(), range = document.createRange();
+  let i = 0;
+  for (const r of row.at.ranges) {
+    const node = divs[r.item]?.firstChild;
+    if (!node || node.nodeType !== Node.TEXT_NODE) continue;
+    range.setStart(node, Math.min(r.from, node.length));
+    range.setEnd(node, Math.min(r.to, node.length));
+    for (const q of range.getClientRects()) {
+      if (q.width < 1) continue;
+      const m = el('mark', { className: now ? 'now' : '', ariaHidden: 'true' });
+      m.dataset.t = row.t;
+      m.style.setProperty('--c', row.c);
+      m.style.setProperty('--i', i++);
+      const at = { left: q.left - base.left - 1 + 'px', top: q.top - base.top - 1 + 'px', width: q.width + 2 + 'px', height: q.height + 2 + 'px' };
+      Object.assign(m.style, at);
+      sheet.insertBefore(m, layer);
+      if (!now) continue;
+      // The shade sits just above the page picture and below every mark; one clear patch per highlighted line.
+      const shade = sheet.querySelector('.shade') || sheet.insertBefore(el('div', { className: 'shade', ariaHidden: 'true' }), sheet.children[1]);
+      Object.assign(shade.appendChild(el('i', {})).style, at);
+    }
+  }
+}
+
+// One page as a "sheet": a picture of the page with real, selectable text on top.
+async function sheetFor(entry, n, width, fresh) {
+  const doc = await getDoc(entry), pg = await doc.getPage(n), { content } = await pageText(entry, doc, n);
+  const scale = Math.max(0.2, width / pg.getViewport({ scale: 1 }).width);
+  const vp = pg.getViewport({ scale });
+  // Stay under the canvas size limit of phones and tablets (about 16 million pixels).
+  const dpr = Math.min(window.devicePixelRatio || 1, Math.sqrt(16e6 / (vp.width * vp.height)));
+  const canvas = el('canvas', { width: Math.floor(vp.width * dpr), height: Math.floor(vp.height * dpr), ariaHidden: 'true' });
+  canvas.style.width = vp.width + 'px';
+  canvas.style.height = vp.height + 'px';
+  const layer = el('div', { className: 'textLayer' });
+  const sheet = el('div', { className: fresh ? 'sheet fresh' : 'sheet' }, canvas, layer);
+  sheet.style.setProperty('--total-scale-factor', scale);
+  sheet.style.width = vp.width + 'px';
+  sheet.style.height = vp.height + 'px';
+  const text = new pdfjs.TextLayer({ textContentSource: content, container: layer, viewport: vp });
+  await Promise.all([
+    pg.render({ canvas, canvasContext: canvas.getContext('2d'), viewport: vp, transform: [dpr, 0, 0, dpr, 0, 0] }).promise,
+    text.render(),
+  ]);
+  return { entry, n, pages: doc.numPages, sheet, layer, divs: text.textDivs };
+}
+
+// Pointing at a marked passage fills it in; clicking it jumps the recording there.
+function wire(sheet) {
+  const marks = [...sheet.querySelectorAll('mark')];
+  const markAt = ev => {
+    const b = sheet.getBoundingClientRect(), x = ev.clientX - b.left, y = ev.clientY - b.top;
+    // the last match is the one drawn on top
+    return marks.filter(m => x >= m.offsetLeft && x <= m.offsetLeft + m.offsetWidth && y >= m.offsetTop && y <= m.offsetTop + m.offsetHeight).pop();
+  };
+  sheet.onmousemove = ev => {
+    const hit = markAt(ev);
+    sheet.classList.toggle('jump', !!hit);
+    for (const m of marks) m.classList.toggle('hot', !!hit && m.dataset.t === hit.dataset.t);
+  };
+  sheet.onmouseleave = () => { for (const m of marks) m.classList.remove('hot'); };
+  sheet.onclick = ev => { const m = markAt(ev); if (m && !String(getSelection())) seek(+m.dataset.t); };
+}
+
+// Draw one page, or several side by side. panes: [{ entry, n }].
+// scroll: 'mark' = bring the current passage into view, 'top' = start of page, 'keep' = stay put
+async function draw(panes, scroll) {
+  const me = S, my = ++me.token, box = $('page');
+  const cols = panes.length > 1 && box.clientWidth >= 900 ? 2 : 1;
+  const width = (box.clientWidth - 60 - (cols - 1) * 16) / cols * me.zoom; // 60: padding plus scrollbar
+  const built = await Promise.all(panes.map(p => sheetFor(p.entry, p.n, width, scroll !== 'keep')));
+  if (S !== me || my !== me.token) return;
+
+  const top = box.scrollTop, now = groupOf(me, me.cur);
+  box.classList.toggle('multi', built.length > 1);
+  box.replaceChildren(...built.map(b => el('figure', { className: 'pane' }, el('figcaption', {}, icon('file-text'), ` ${b.entry.name} · page ${b.n} of ${b.pages}`), b.sheet)));
+  // Every passage on a page is marked: the current one filled, the others underlined and clickable.
+  let here = false, missing = false;
+  for (const b of built) {
+    const on = e => e.at?.entry === b.entry && e.at.page === b.n;
+    for (const e of me.nav) if (!now.includes(e) && e.at?.ranges && on(e)) addMarks(b.sheet, b.layer, b.divs, e, false);
+    for (const e of now) if (on(e)) {
+      here = true;
+      if (e.at.ranges) addMarks(b.sheet, b.layer, b.divs, e, true); else if (!e.at.found) missing = true;
+    }
+    wire(b.sheet);
+  }
+  const mark = box.querySelector('mark.now');
+  if (scroll === 'keep' && Date.now() - me.glide < 1000) scroll = 'mark'; // a redraw must not cut a glide short
+  box.scrollTop = scroll === 'top' || (scroll === 'mark' && !mark) ? 0 : top;
+  if (scroll === 'mark' && mark) { me.glide = Date.now(); mark.scrollIntoView({ block: 'center', behavior: glide() }); } // glides from where the view was
+
+  const one = built.length === 1 ? built[0] : null;
+  if (one) one.entry.last = one.n;
+  me.view = { panes };
+  $('pageNo').textContent = one ? `${one.n} / ${one.pages}` : `${built.length} docs`;
+  $('where').textContent = one ? one.entry.name + (missing ? ' · passage not found, showing the page only' : '') : 'Needed together right now';
+  $('prev').disabled = !one || one.n <= 1;
+  $('next').disabled = !one || one.n >= one.pages;
+  $('backTo').hidden = here || !now.some(e => e.at?.entry); // offered when the user is away from what is playing
+}
+
+const redraw = () => { const v = S?.view; if (v) draw(v.panes, 'keep').catch(() => {}); };
+const turn = by => { const p = S?.view?.panes; if (p?.length === 1 && p[0].n + by >= 1) draw([{ entry: p[0].entry, n: p[0].n + by }], 'top').catch(oops); };
+const backToCurrent = () => {
+  if (!S || S.cur < 0) return;
+  if (S.tab !== 'all' && !inTab(S, S.tab)) S.tab = 'all'; // the current passage is in another file
+  S.shown = S.cur;
+  showNow().catch(oops);
+};
+$('prev').onclick = () => turn(-1);
+$('next').onclick = () => turn(1);
+$('backTo').onclick = backToCurrent;
+const zoom = by => { if (S) { S.zoom = by ? Math.min(3, Math.max(0.5, S.zoom * by)) : 1; $('zoomPct').textContent = Math.round(S.zoom * 100) + '%'; redraw(); } };
+$('zoomPct').onclick = () => zoom(0);
+$('zoomIn').onclick = () => zoom(1.25);
+$('zoomOut').onclick = () => zoom(0.8);
+$('follow').onchange = () => { if ($('follow').checked) backToCurrent(); };
+let resizing;
+addEventListener('resize', () => { clearTimeout(resizing); resizing = setTimeout(redraw, 200); });
+
+$('filter').oninput = ev => {
+  const q = ev.target.value.trim().toLowerCase();
+  for (const li of $('list').children) li.hidden = li.classList.contains('sec') ? !!q : !li.textContent.toLowerCase().includes(q); // headings only show for the full list
+};
+
+addEventListener('keydown', ev => {
+  const tag = ev.target.tagName, k = ev.key;
+  if (!S || ev.metaKey || ev.ctrlKey || ev.altKey || /^(INPUT|TEXTAREA|SELECT|VIDEO)$/.test(tag)) return;
+  if (k === ' ' && /^(BUTTON|A|SUMMARY)$/.test(tag)) return; // Space still presses the focused button
+  if (k === ' ') toggle();
+  else if (k === 'ArrowLeft') seek(media.currentTime - 5);
+  else if (k === 'ArrowRight') seek(media.currentTime + 5);
+  else if (k === 'ArrowUp' || k === 'ArrowDown') step(k === 'ArrowDown' ? 1 : -1);
+  else return;
+  ev.preventDefault();
+});
+
+async function reload(id, work) {
+  save();
+  try { await work(); await openSession(id); }
+  catch (e) { $('msg').textContent = e.message; }
+}
+$('add').onchange = async ev => {
+  await reload(S.id, async () => uploadAll(S.id, await expand(ev.target.files), $('prog')));
+  ev.target.value = '';
+};
+$('pasteSave').onclick = () => {
+  const text = $('paste').value;
+  if (!parseNav(text).length) { $('msg').textContent = 'No navigation rows were found in the pasted text. Paste the whole table.'; return; }
+  reload(S.id, () => put(S.id, new File([text], 'navigation.md'), $('prog')));
+};
+
+// ---------- routing ----------
+
+function route() {
+  save();
+  const id = /^#\/s\/(\d+)$/.exec(location.hash)?.[1];
+  const swap = () => { $('home').hidden = !!id; $('player').hidden = !id; };
+  // Cross-fade between the two screens where the browser can; a skipped fade (hidden tab) is not an error.
+  if (document.startViewTransition) { const vt = document.startViewTransition(swap); vt.ready.catch(() => {}); vt.finished.catch(() => {}); }
+  else swap();
+  (id ? openSession(+id) : showHome()).catch(e => {
+    $('home').hidden = false; $('player').hidden = true;
+    $('homeMsg').textContent = e.message;
+  });
+}
+addEventListener('hashchange', route);
+route();
+</script>
+</body>
+</html>
