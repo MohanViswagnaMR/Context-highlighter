@@ -8,6 +8,17 @@ Play a recording (a lecture, a meeting, a podcast) and see the matching passage 
 2. Create a session in the app and upload that zip.
 3. Press play. The app scrolls to the right page and highlights the passage for the current moment. Your position is saved, so you can continue later.
 
+## What the player does
+
+- **Follows the recording.** The passage for the current moment is highlighted and the rest of the page steps back. The view glides to it. Turn **Follow** off to read on your own.
+- **Shows documents side by side.** When a moment is covered by more than one PDF, the **All** tab shows them next to each other. Each one is the whole document and scrolls on its own, so you can read ahead in one while the other stays put. In a window narrower than about 900 px they are stacked, one page each.
+- **One tab per PDF.** A file's tab shows that file alone, page by page, with previous and next buttons and zoom.
+- **Puts pictures in focus.** When the highlighted passage is the caption of a picture, the picture is framed and kept clear together with it. This works for images embedded in the PDF whose caption or title sits directly above or below them. The prompt asks the AI to quote the caption while a picture is being explained.
+- **Lets you jump around.** Every passage on a page is underlined: click one to move the recording there. The list on the left has every moment with its topic, and a filter. The timeline at the bottom has one coloured block per passage.
+- **Keyboard:** `Space` plays or pauses, `←` `→` move 5 seconds, `↑` `↓` go to the previous or next passage.
+- **Drive** lists every file of every session, with a preview and a download button.
+- **Light and dark** theme, and animations that follow your system's "reduce motion" setting.
+
 ## Install
 
 Pick one of the two ways. Docker is the easier one: it needs nothing else on your computer and starts again by itself after a restart.
@@ -119,6 +130,14 @@ Everything stays on your computer: a SQLite database and the uploaded files, in 
 ## Security
 
 **The app has no login.** By default only your own computer can open it. Before you put it on the internet (a tunnel, a reverse proxy, a public address), add a login in front of it, for example Cloudflare Access. Otherwise anyone with the link can see, upload and delete your files.
+
+## Using it over the internet
+
+The app is built for one computer, but it works through a tunnel or a reverse proxy (for example a Cloudflare Tunnel pointing at `http://localhost:4000`, with no `/` at the end).
+
+- The first visit downloads the PDF engine (about 2 MB) and the documents, and shows a loading animation with the progress while it does.
+- After that the browser keeps them: the PDF engine for a week, and documents and recordings for as long as the file stays the same. Later visits only ask for the page itself and the session data.
+- Read the [Security](#security) section first.
 
 ## Development
 
