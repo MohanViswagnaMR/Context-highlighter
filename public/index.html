@@ -44,6 +44,8 @@
 
   * { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; } /* minimal scrollbars: a thin faint thumb, no track */
   [hidden] { display: none !important; }
+  /* Until the script has arrived (slow on a first visit over the internet) no view is open: say so instead of a blank page. */
+  html:not(:has(body > main:not([hidden]), body > #player:not([hidden])))::after { content: "Loading…"; position: fixed; top: calc(34vh + 118px); left: 0; right: 0; text-align: center; color: var(--muted); font: 17px -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; }
   body {
     margin: 0; background: var(--bg); color: var(--text);
     font: 15px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Helvetica, Arial, sans-serif;
@@ -312,13 +314,18 @@
   .tab[aria-pressed="true"] { background: var(--text); color: var(--bg); }
   .tab.live::after { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: #ffd60a; animation: pulse 1.2s ease-in-out infinite alternate; } /* the recording is in this file now */
   @keyframes pulse { from { opacity: .35; transform: scale(.8); } }
-  #doc:has(#tabs:not([hidden])) #page { padding-top: 112px; }
   #page.multi { display: flex; flex-wrap: wrap; gap: 16px; justify-content: center; align-items: flex-start; }
   .pane { margin: 0; }
+  /* Documents side by side: each pane holds its whole document and scrolls on its own, so reading ahead
+     in one leaves the other where it is. */
+  #page.multi.split { flex-wrap: nowrap; align-items: stretch; overflow: hidden; padding-top: 0; padding-bottom: 0; }
+  #page.multi.split .pane { flex: 1 1 0; min-width: 0; overflow: auto; padding: 20px 0 32px; }
+  .split .sheet, .ph { margin-bottom: 16px; }
+  .ph { margin-inline: auto; border-radius: 6px; background: var(--fill); } /* a page that is not drawn yet */
   .pane figcaption { display: none; margin: 0 2px 8px; font-size: 13px; color: var(--muted); }
   #page.multi figcaption { display: block; }
-  #top {
-    position: absolute; inset: 0 0 auto 0; z-index: 2;
+  #top { /* sits above the documents, not over them: a page never shows through the bar */
+    flex: none; position: relative; z-index: 2;
     background: var(--glass); border-bottom: 1px solid var(--line);
     -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px);
   }
@@ -329,19 +336,32 @@
   .switch input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / .3); transition: transform .25s var(--ease); }
   .switch input:checked { background: #30d158; }
   .switch input:checked::after { transform: translateX(16px); }
-  #page { flex: 1; overflow: auto; padding: 72px 20px 32px; }
+  #page { flex: 1; min-height: 0; overflow: auto; padding: 20px 20px 32px; }
   #backTo { position: absolute; left: 0; right: 0; bottom: 18px; z-index: 2; width: max-content; margin: auto; animation: pop .45s var(--ease) both; }
 
   .empty { max-width: 34ch; margin: 20vh auto 0; text-align: center; color: var(--muted); font-size: 17px; text-wrap: balance; }
-  .empty::before { /* small picture of a page with one highlighted line */
+  /* Small picture of a page with one highlighted line. It is also the loading picture
+     (first open of the site, and a document on its way): the pen then marks one line after the other. */
+  .empty::before, body:not(:has(> main:not([hidden]), > #player:not([hidden])))::after {
+    --lines: 14px 18px, 14px 31px, 14px 46px, 14px 62px, 14px 75px; --widths: 36px 5px, 48px 5px, 48px 5px, 42px 5px, 30px 5px;
     content: ""; display: block; width: 76px; height: 96px; margin: 0 auto 22px; border-radius: 10px; box-shadow: var(--shadow);
-    background:
-      linear-gradient(#ffe14d, #ffe14d) 14px 44px / 48px 9px no-repeat,
-      linear-gradient(#d2d2d7, #d2d2d7) 14px 18px / 36px 5px no-repeat,
-      linear-gradient(#d2d2d7, #d2d2d7) 14px 31px / 48px 5px no-repeat,
-      linear-gradient(#d2d2d7, #d2d2d7) 14px 62px / 42px 5px no-repeat,
-      linear-gradient(#d2d2d7, #d2d2d7) 14px 75px / 30px 5px no-repeat, #fff;
+    background: linear-gradient(#ffe14d, #ffe14d), linear-gradient(#d2d2d7, #d2d2d7), linear-gradient(#d2d2d7, #d2d2d7), linear-gradient(#d2d2d7, #d2d2d7), linear-gradient(#d2d2d7, #d2d2d7), linear-gradient(#d2d2d7, #d2d2d7), #fff;
+    background-repeat: no-repeat; background-position: 14px 44px, var(--lines); background-size: 48px 9px, var(--widths);
     animation: float 4s ease-in-out infinite alternate;
+  }
+  body:not(:has(> main:not([hidden]), > #player:not([hidden])))::after { position: fixed; top: 34vh; left: calc(50% - 38px); margin: 0; }
+  .empty.loading::before, body:not(:has(> main:not([hidden]), > #player:not([hidden])))::after { animation: float 4s ease-in-out infinite alternate, penline 3s var(--ease) infinite; }
+  @keyframes penline { /* the yellow stroke is drawn over each line in turn, left to right */
+    0% { background-position: 14px 16px, var(--lines); background-size: 0 9px, var(--widths); }
+    17%, 19.99% { background-position: 14px 16px, var(--lines); background-size: 36px 9px, var(--widths); }
+    20% { background-position: 14px 29px, var(--lines); background-size: 0 9px, var(--widths); }
+    37%, 39.99% { background-position: 14px 29px, var(--lines); background-size: 48px 9px, var(--widths); }
+    40% { background-position: 14px 44px, var(--lines); background-size: 0 9px, var(--widths); }
+    57%, 59.99% { background-position: 14px 44px, var(--lines); background-size: 48px 9px, var(--widths); }
+    60% { background-position: 14px 60px, var(--lines); background-size: 0 9px, var(--widths); }
+    77%, 79.99% { background-position: 14px 60px, var(--lines); background-size: 42px 9px, var(--widths); }
+    80% { background-position: 14px 73px, var(--lines); background-size: 0 9px, var(--widths); }
+    97%, 100% { background-position: 14px 73px, var(--lines); background-size: 30px 9px, var(--widths); }
   }
   @keyframes float { to { transform: translateY(-8px) rotate(-2deg); } }
 
@@ -353,15 +373,17 @@
   .sheet mark { position: absolute; pointer-events: none; border-radius: 3px; mix-blend-mode: multiply; background: none; box-shadow: inset 0 -3px 0 var(--c, #ffe14d); transition: background .2s; }
   .sheet mark.hot { background: color-mix(in srgb, var(--c, #ffe14d) 45%, white); }
   .sheet mark.now { background: var(--c, #ffe14d); box-shadow: none; }
-  .sheet.fresh mark.now { /* the highlight is drawn across each line in turn */
+  .sheet.fresh mark.now, .pane.anim mark.now { /* the highlight is drawn across each line in turn */
     transform-origin: left center; animation: sweep .5s var(--ease) both; animation-delay: calc(var(--i, 0) * 110ms + 150ms);
   }
+  /* A picture that belongs to the current passage (the passage is its caption): a frame in the passage's colour. */
+  .sheet .pic { position: absolute; pointer-events: none; border-radius: 6px; box-shadow: 0 0 0 3px var(--c, #ffe14d), 0 8px 24px rgb(0 0 0 / .25); animation: fade .5s both; }
   .sheet.jump, .sheet.jump .textLayer span { cursor: pointer; }
   /* The page steps back around the current passage. Multiply: the grey darkens the page,
      and the white patches leave the passage exactly as it was. */
   .shade { position: absolute; inset: 0; pointer-events: none; mix-blend-mode: multiply; background: #c4c4c4; }
   .shade i { position: absolute; box-sizing: content-box; margin: -4px; padding: 4px; border-radius: 6px; background: #fff; }
-  .sheet.fresh .shade { animation: fade .6s both; }
+  .sheet.fresh .shade, .pane.anim .shade { animation: fade .6s both; }
   @keyframes fade { from { opacity: 0; } }
 
   /* transport dock: the scrubber is the coloured map of the passages */
@@ -386,9 +408,11 @@
   #upNext { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; min-height: 17px; }
   #scrub { position: relative; height: 32px; }
   #scrub:has(#seek:focus-visible) { outline: 3px solid rgb(0 113 227 / .55); outline-offset: 3px; border-radius: 8px; }
-  #timeline { position: absolute; inset: 11px 0; display: flex; gap: 2px; transition: inset .2s var(--ease); }
+  #timeline { position: absolute; inset: 11px 0; display: flex; transition: inset .2s var(--ease); }
   #scrub:hover #timeline { inset: 9px 0; }
-  #timeline div { flex: 1 1 0; min-width: 0; border-radius: 5px; overflow: hidden; background: color-mix(in srgb, var(--c, var(--muted)) 30%, transparent); }
+  /* The space between blocks is cut out of each block, not added between them: real gaps would push the
+     blocks away from their true time, and the playhead (placed by time alone) would no longer sit on the filled part. */
+  #timeline div { flex: 1 1 0; min-width: 0; clip-path: inset(0 2px 0 0 round 5px); background: color-mix(in srgb, var(--c, var(--muted)) 30%, transparent); }
   #timeline i { display: block; width: 0; height: 100%; background: var(--c, var(--muted)); }
   #head { position: absolute; top: 4px; bottom: 4px; left: calc(var(--pos, 0) * 100%); width: 4px; margin-left: -2px; border-radius: 2px; background: var(--text); box-shadow: 0 0 0 2px var(--surface), 0 2px 6px rgb(0 0 0 / .35); pointer-events: none; }
   #seek { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
@@ -693,7 +717,7 @@ async function showDrive() {
   document.title = 'Drive · Context Highlighter';
   const order = ['pdf', 'media', 'nav'];
   D.files = (await api('GET', '/api/sessions')).flatMap(s => [...s.files].sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind))
-    .map(f => ({ ...f, session: s, href: `/files/${s.id}/${encodeURIComponent(f.name)}` })));
+    .map(f => ({ ...f, session: s, href: `/files/${s.id}/${encodeURIComponent(f.name)}?v=${f.v}` })));
   drawDrive(true);
 }
 function drawDrive(fresh = false) {
@@ -926,6 +950,7 @@ async function openSession(id) {
   const me = S = { id, nav: [], segs: [], pdfs: new Map(), cur: -1, shown: -1, token: 0, zoom: 1, ready: false, lastSave: Date.now(), view: null, tab: 'all' };
   $('title').textContent = $('nowTopic').textContent = document.title = s.name;
   $('dock').style.removeProperty('--c');
+  $('page').className = ''; // not side by side any more
   $('page').replaceChildren(el('p', { className: 'empty' }, 'The matching page appears here as the recording plays.'));
   $('where').textContent = $('pageNo').textContent = $('upNext').textContent = '';
   $('filter').value = '';
@@ -934,7 +959,7 @@ async function openSession(id) {
   $('fileList').replaceChildren(...[...s.files].sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind)).map(f =>
     el('li', {}, icon(KIND[f.kind]?.[2] || 'file-x'), f.name, el('small', { title: f.shared ? 'The same file is in another session. It is stored once.' : '' }, KIND[f.kind]?.[0] + (f.shared ? ' · shared' : '')))));
   $('backTo').hidden = true;
-  const url = f => `/files/${id}/${encodeURIComponent(f.name)}`;
+  const url = f => `/files/${id}/${encodeURIComponent(f.name)}` + (f.kind === 'nav' ? '' : `?v=${f.v}`); // ?v= lets the browser keep documents and recordings; the navigation can be replaced, so it is always asked for
   for (const f of s.files) if (f.kind === 'pdf') me.pdfs.set(f.name.toLowerCase(), { name: f.name, url: url(f), text: {} });
   $('tabs').replaceChildren(...[['all', 'layers', 'All'], ...[...me.pdfs].map(([k, e]) => [k, 'file-text', e.name.replace(/\.pdf$/i, '')])].map(([k, ic, label]) => {
     const b = el('button', { className: 'tab', title: label, onclick: () => setTab(k) }, icon(ic), el('span', {}, label));
@@ -1118,10 +1143,19 @@ function show(i) {
   showNow().catch(oops);
 }
 
-const getDoc = entry => entry.doc ??= pdfjs.getDocument({
-  url: entry.url, cMapUrl: '/pdfjs/cmaps/', cMapPacked: true,
-  standardFontDataUrl: '/pdfjs/standard_fonts/', wasmUrl: '/pdfjs/wasm/', iccUrl: '/pdfjs/iccs/',
-}).promise;
+const getDoc = entry => entry.doc ??= (() => {
+  const task = pdfjs.getDocument({
+    url: entry.url, cMapUrl: '/pdfjs/cmaps/', cMapPacked: true,
+    standardFontDataUrl: '/pdfjs/standard_fonts/', wasmUrl: '/pdfjs/wasm/', iccUrl: '/pdfjs/iccs/',
+  });
+  task.onProgress = ({ loaded, total }) => { // feeds the "Loading" note of the player
+    const note = $('page').querySelector('.loading');
+    if (note && total) note.textContent = `Loading ${entry.name} · ${Math.min(100, Math.round(loaded / total * 100))}%`;
+  };
+  return task.promise;
+})();
+// On a slow connection a document takes seconds to arrive: the empty page area says so instead of staying blank.
+const waiting = () => { const p = $('page').querySelector('.empty:not(.loading)'); if (p) { p.classList.add('loading'); p.textContent = 'Loading the document…'; } };
 
 // Text of one page: `content` feeds the pdf.js text layer, `index` is what quotes are searched in.
 const pageText = (entry, doc, n) => entry.text[n] ??= doc.getPage(n).then(p => p.getTextContent()).then(content => {
@@ -1184,6 +1218,7 @@ function setTab(k) {
 // On a file's tab: only that file, so the view follows inside it and waits while the recording is elsewhere.
 async function showNow() {
   const me = S, my = ++me.token;
+  if (me.cur >= 0) waiting();
   const ats = await Promise.all(groupOf(me, me.cur).map(e => locate(me, e)));
   if (S !== me || my !== me.token) return;
   markTabs(me);
@@ -1243,7 +1278,7 @@ async function sheetFor(entry, n, width, fresh) {
     pg.render({ canvas, canvasContext: canvas.getContext('2d'), viewport: vp, transform: [dpr, 0, 0, dpr, 0, 0] }).promise,
     text.render(),
   ]);
-  return { entry, n, pages: doc.numPages, sheet, layer, divs: text.textDivs };
+  return { entry, n, pages: doc.numPages, sheet, layer, divs: text.textDivs, pg, vp };
 }
 
 // Pointing at a marked passage fills it in; clicking it jumps the recording there.
@@ -1263,42 +1298,165 @@ function wire(sheet) {
   sheet.onclick = ev => { const m = markAt(ev); if (m && !String(getSelection())) seek(+m.dataset.t); };
 }
 
-// Draw one page, or several side by side. panes: [{ entry, n }].
+// Every passage on a page is marked: the current one filled, the others underlined and clickable.
+// Marks from an earlier moment are taken off first. Returns [the current passage is on this page, it was not found].
+function markSheet(me, b, now) {
+  for (const old of b.sheet.querySelectorAll('mark, .shade, .pic')) old.remove();
+  const run = b.run = (b.run || 0) + 1;
+  const on = e => e.at?.entry === b.entry && e.at.page === b.n;
+  let here = false, missing = false;
+  for (const e of me.nav) if (!now.includes(e) && e.at?.ranges && on(e)) addMarks(b.sheet, b.layer, b.divs, e, false);
+  for (const e of now) if (on(e)) {
+    here = true;
+    if (e.at.ranges) addMarks(b.sheet, b.layer, b.divs, e, true); else if (!e.at.found) missing = true;
+  }
+  wire(b.sheet);
+  if (here) focusPics(me, b, run).catch(e => console.warn('Picture focus failed:', e)); // the passage is shown either way
+  return [here, missing];
+}
+
+// Pictures on a page, as [x1, y1, x2, y2] in PDF units. Worked out once per page, from the page's drawing steps.
+// ponytail: only embedded images are found; a figure drawn with lines and shapes is not. Group the path steps if PDFs need it.
+const pagePics = b => (b.entry.pics ??= {})[b.n] ??= b.pg.getOperatorList().then(ops => {
+  const O = pdfjs.OPS, stack = [], out = [], [x0, y0, x1, y1] = b.pg.view, pageArea = (x1 - x0) * (y1 - y0);
+  let m = [1, 0, 0, 1, 0, 0]; // where the current drawing step lands on the page
+  ops.fnArray.forEach((fn, i) => {
+    const a = ops.argsArray[i];
+    if (fn === O.save) stack.push(m);
+    else if (fn === O.restore) m = stack.pop() || m;
+    else if (fn === O.transform) m = pdfjs.Util.transform(m, a);
+    else if (fn === O.paintFormXObjectBegin) { stack.push(m); if (a?.[0]) m = pdfjs.Util.transform(m, a[0]); }
+    else if (fn === O.paintFormXObjectEnd) m = stack.pop() || m;
+    else if (fn === O.paintImageXObject || fn === O.paintInlineImageXObject) { // an image fills the unit square of its own space
+      const xs = [m[4], m[4] + m[0], m[4] + m[2], m[4] + m[0] + m[2]], ys = [m[5], m[5] + m[1], m[5] + m[3], m[5] + m[1] + m[3]];
+      const r = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], w = r[2] - r[0], h = r[3] - r[1];
+      if (w > 40 && h > 40 && w * h < pageArea * .7) out.push(r); // not icons and bullets, not a page background
+    }
+  });
+  return out;
+});
+
+// The current passage is often a caption: the picture right above or below it then gets the focus too,
+// a clear patch in the shade and a frame, and the view centres on picture and caption together.
+async function focusPics(me, b, run) {
+  const pics = await pagePics(b), marks = [...b.sheet.querySelectorAll('mark.now')];
+  if (S !== me || b.run !== run || !marks.length || !pics.length) return; // the page was marked again meanwhile
+  const L = Math.min(...marks.map(k => k.offsetLeft)), R = Math.max(...marks.map(k => k.offsetLeft + k.offsetWidth));
+  let T = Math.min(...marks.map(k => k.offsetTop)), B = Math.max(...marks.map(k => k.offsetTop + k.offsetHeight)), found = false;
+  const near = 40 * b.vp.scale, [top, bottom] = [T, B]; // 40 PDF units: about three lines of text
+  for (const pic of pics) {
+    const [ax, ay] = b.vp.convertToViewportPoint(pic[0], pic[1]), [bx, by] = b.vp.convertToViewportPoint(pic[2], pic[3]), l = Math.min(ax, bx), r = Math.max(ax, bx), t = Math.min(ay, by), u = Math.max(ay, by);
+    if (r < L || l > R || top - u > near || t - bottom > near) continue; // not above or below the passage, or too far from it
+    const at = { left: l + 'px', top: t + 'px', width: r - l + 'px', height: u - t + 'px' };
+    const frame = b.sheet.insertBefore(el('div', { className: 'pic', ariaHidden: 'true' }), b.layer);
+    frame.style.setProperty('--c', marks[0].style.getPropertyValue('--c'));
+    Object.assign(frame.style, at);
+    const shade = b.sheet.querySelector('.shade');
+    if (shade) Object.assign(shade.appendChild(el('i', {})).style, at);
+    T = Math.min(T, t); B = Math.max(B, u); found = true;
+  }
+  if (!found || Date.now() - me.glide > 1000) return; // the view moves only when it was just brought to this passage
+  const view = b.sheet.closest('.split > .pane') || $('page');
+  if (view.querySelector('.pic') !== b.sheet.querySelector('.pic')) return; // documents stacked in one view: it stays with the first one
+  me.glide = Date.now();
+  // Picture and passage in the middle; when they are taller than the view, the passage stays in sight at the bottom.
+  const into = B - T > view.clientHeight - 32 ? B + 16 - view.clientHeight : (T + B) / 2 - view.clientHeight / 2;
+  view.scrollTo({ top: view.scrollTop + b.sheet.getBoundingClientRect().top - view.getBoundingClientRect().top + into, behavior: glide() });
+}
+// The toolbar and the "back to current" button, after a draw. one: the single page shown, if it is one.
+function drawn(me, panes, one, here, missing) {
+  if (one) one.entry.last = one.n;
+  me.view = { panes };
+  $('pageNo').textContent = one ? `${one.n} / ${one.pages}` : `${panes.length} docs`;
+  $('where').textContent = one ? one.entry.name + (missing ? ' · passage not found, showing the page only' : '') : 'Needed together right now';
+  $('prev').disabled = !one || one.n <= 1;
+  $('next').disabled = !one || one.n >= one.pages;
+  $('backTo').hidden = here || !groupOf(me, me.cur).some(e => e.at?.entry); // offered when the user is away from what is playing
+}
+
+// Draw one page, or several documents side by side. panes: [{ entry, n }].
 // scroll: 'mark' = bring the current passage into view, 'top' = start of page, 'keep' = stay put
 async function draw(panes, scroll) {
   const me = S, my = ++me.token, box = $('page');
-  const cols = panes.length > 1 && box.clientWidth >= 900 ? 2 : 1;
-  const width = (box.clientWidth - 60 - (cols - 1) * 16) / cols * me.zoom; // 60: padding plus scrollbar
+  waiting();
+  const cols = panes.length > 1 && box.clientWidth >= 900 ? panes.length : 1; // wide enough: side by side, each scrolling on its own
+  if (cols > 1) return drawWhole(me, my, panes, scroll, Math.round(((box.clientWidth - 40 - (cols - 1) * 16) / cols - 20) * me.zoom)); // 40: padding, 20: a scrollbar
+  const width = (box.clientWidth - 60) * me.zoom; // 60: padding plus scrollbar
   const built = await Promise.all(panes.map(p => sheetFor(p.entry, p.n, width, scroll !== 'keep')));
   if (S !== me || my !== me.token) return;
 
-  const top = box.scrollTop, now = groupOf(me, me.cur);
+  const top = box.classList.contains('split') ? 0 : box.scrollTop, now = groupOf(me, me.cur);
+  for (const old of box.children) old.io?.disconnect();
   box.classList.toggle('multi', built.length > 1);
+  box.classList.remove('split');
   box.replaceChildren(...built.map(b => el('figure', { className: 'pane' }, el('figcaption', {}, icon('file-text'), ` ${b.entry.name} · page ${b.n} of ${b.pages}`), b.sheet)));
-  // Every passage on a page is marked: the current one filled, the others underlined and clickable.
   let here = false, missing = false;
-  for (const b of built) {
-    const on = e => e.at?.entry === b.entry && e.at.page === b.n;
-    for (const e of me.nav) if (!now.includes(e) && e.at?.ranges && on(e)) addMarks(b.sheet, b.layer, b.divs, e, false);
-    for (const e of now) if (on(e)) {
-      here = true;
-      if (e.at.ranges) addMarks(b.sheet, b.layer, b.divs, e, true); else if (!e.at.found) missing = true;
-    }
-    wire(b.sheet);
-  }
+  for (const b of built) { const [h, m] = markSheet(me, b, now); here ||= h; missing ||= m; }
   const mark = box.querySelector('mark.now');
   if (scroll === 'keep' && Date.now() - me.glide < 1000) scroll = 'mark'; // a redraw must not cut a glide short
   box.scrollTop = scroll === 'top' || (scroll === 'mark' && !mark) ? 0 : top;
   if (scroll === 'mark' && mark) { me.glide = Date.now(); mark.scrollIntoView({ block: 'center', behavior: glide() }); } // glides from where the view was
+  drawn(me, panes, built.length === 1 ? built[0] : null, here, missing);
+}
 
-  const one = built.length === 1 ? built[0] : null;
-  if (one) one.entry.last = one.n;
-  me.view = { panes };
-  $('pageNo').textContent = one ? `${one.n} / ${one.pages}` : `${built.length} docs`;
-  $('where').textContent = one ? one.entry.name + (missing ? ' · passage not found, showing the page only' : '') : 'Needed together right now';
-  $('prev').disabled = !one || one.n <= 1;
-  $('next').disabled = !one || one.n >= one.pages;
-  $('backTo').hidden = here || !now.some(e => e.at?.entry); // offered when the user is away from what is playing
+// One page of a whole-document pane, drawn in place of its placeholder. Asked for once, however often it is needed.
+const showPage = (me, pane, n) => pane.pages[n] ??= sheetFor(pane.entry, n, pane.width, false).then(b => {
+  pane.querySelector(`.ph[data-n="${n}"]`)?.replaceWith(b.sheet);
+  pane.done.push(b);
+  if (S === me && pane.isConnected) markSheet(me, b, groupOf(me, me.cur));
+  return b;
+});
+
+// Documents side by side: each pane holds its whole document, every page in order, and scrolls on its own.
+// The page the recording needs is drawn at once; the others are drawn when they come near the view.
+// A pane stays as it is from one moment to the next: only the marks change and the view glides to the new passage.
+// ponytail: a page stays drawn once seen, and pages not drawn yet are given the size of the first one drawn;
+// free far-away pages and measure every page if very long or mixed-size PDFs need it.
+async function drawWhole(me, my, panes, scroll, width) {
+  const box = $('page'), old = box.classList.contains('split') ? [...box.children] : [];
+  const views = await Promise.all(panes.map(async p => {
+    const kept = old.find(o => o.entry === p.entry && o.width === width);
+    if (kept) return { pane: kept, b: await showPage(me, kept, p.n), top: kept.scrollTop };
+    const b = await sheetFor(p.entry, p.n, width, false), cap = el('figcaption', {}, icon('file-text'), '');
+    const pane = el('figure', { className: 'pane' }, cap);
+    for (let n = 1; n <= b.pages; n++) {
+      if (n === p.n) { pane.append(b.sheet); continue; }
+      const ph = pane.appendChild(el('div', { className: 'ph' }));
+      ph.dataset.n = n;
+      ph.style.width = b.sheet.style.width;
+      ph.style.height = b.sheet.style.height;
+    }
+    Object.assign(pane, { entry: p.entry, width, cap, pages: { [p.n]: Promise.resolve(b) }, done: [b] });
+    // A page is drawn once it has stayed near the view for a moment: a glide across fifty pages must not draw them all.
+    pane.io = new IntersectionObserver(seen => seen.forEach(s => {
+      clearTimeout(s.target.wait);
+      if (s.isIntersecting) s.target.wait = setTimeout(() => { pane.io.unobserve(s.target); showPage(me, pane, +s.target.dataset.n).catch(() => {}); }, 120);
+    }), { root: pane, rootMargin: '600px' });
+    for (const ph of pane.querySelectorAll('.ph')) pane.io.observe(ph);
+    const was = old.find(o => o.entry === p.entry); // the same document at another zoom: stay at the same place in it
+    return { pane, b, top: was ? was.scrollTop * width / was.width : null };
+  }));
+  if (S !== me || my !== me.token) return;
+
+  if (views.length !== old.length || views.some((v, i) => v.pane !== old[i])) {
+    for (const o of box.children) if (!views.some(v => v.pane === o)) o.io?.disconnect();
+    box.classList.add('multi', 'split');
+    box.replaceChildren(...views.map(v => v.pane));
+    for (const v of views) v.pane.scrollTop = v.top || 0; // putting a pane back in the page resets its scroll position
+  }
+  if (scroll === 'keep' && Date.now() - me.glide < 1000) scroll = 'mark'; // a redraw must not cut a glide short
+  const now = groupOf(me, me.cur);
+  let here = false;
+  for (const { pane, b, top } of views) {
+    pane.cap.lastChild.textContent = ` ${b.entry.name} · page ${b.n} of ${b.pages}`;
+    pane.classList.toggle('anim', scroll !== 'keep');
+    for (const page of pane.done) if (markSheet(me, page, now)[0]) here = true;
+    const mark = pane.querySelector('mark.now');
+    // A document that was not open yet starts at the needed page, so the glide to the passage is a short one.
+    if (top === null || scroll === 'top' || (scroll === 'mark' && !mark)) pane.scrollTop += b.sheet.getBoundingClientRect().top - pane.getBoundingClientRect().top - parseFloat(getComputedStyle(pane).paddingTop);
+    if (scroll === 'mark' && mark) { me.glide = Date.now(); mark.scrollIntoView({ block: 'center', behavior: glide() }); }
+  }
+  drawn(me, panes, null, here, false);
 }
 
 const redraw = () => { const v = S?.view; if (v) draw(v.panes, 'keep').catch(() => {}); };

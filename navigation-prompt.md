@@ -46,6 +46,7 @@ Rules:
 - `pdf` is the exact file name of the PDF, including `.pdf`.
 - `page` is the page number counted from the first page of the file as 1, not the number printed on the page.
 - `quote` is the passage to highlight: 1 to 3 sentences copied word for word from that page of the PDF (read it from the PDF itself after converting, so it matches exactly), in the same order and the same language as the PDF. Do not paraphrase, shorten with "...", translate or fix spelling. The quote must be continuous text from one page.
+- When the speaker is explaining a picture (a figure, diagram, chart, photo or screenshot), quote the text that sits directly under or above that picture: its caption, or its title if it has no caption. The picture is then shown in focus together with that text. Do this only while the picture itself is being explained.
 - If the passage contains the `|` character, end the quote before it. Never put `|` inside a cell.
 - `topic` is a short label of 2 to 6 words.
 - `section` is the larger part of the talk this row belongs to, 1 to 4 words (for example the chapter or main heading). Rows of the same section must have exactly the same `section` text. Aim for about 5 to 12 sections in the whole recording. All rows of a section are shown in one colour. Rows with the same `time` must have the same `section`.

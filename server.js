@@ -53,10 +53,17 @@ async function readJson(req) {
   try { return JSON.parse(raw); } catch { throw new HttpError(400, 'Bad JSON'); }
 }
 
-async function sendFile(req, res, file) {
+// Caching matters once the app is reached over the internet: without it every visit downloads the
+// PDF engine (about 2 MB) and every document again. `cache` is the Cache-Control value;
+// 'no-cache' means "keep a copy, but ask first": an unchanged file is then answered with a short 304.
+const WEEK = 'public, max-age=604800', FOREVER = 'public, max-age=31536000, immutable';
+async function sendFile(req, res, file, cache = 'no-cache') {
   const st = await fsp.stat(file).catch(() => null);
   if (!st?.isFile()) throw new HttpError(404, 'Not found');
-  const head = { 'Content-Type': TYPES[ext(file)] || 'application/octet-stream', 'Accept-Ranges': 'bytes', 'X-Content-Type-Options': 'nosniff' };
+  const etag = `"${st.size}-${Math.round(st.mtimeMs)}"`;
+  const head = { 'Content-Type': TYPES[ext(file)] || 'application/octet-stream', 'Accept-Ranges': 'bytes', 'X-Content-Type-Options': 'nosniff', ETag: etag, 'Cache-Control': cache };
+  if (req.headers['if-none-match'] === etag) { res.writeHead(304, head); return res.end(); }
+  if (req.headers['if-range'] && req.headers['if-range'] !== etag) delete req.headers.range; // the file changed: send all of it
   let start = 0, end = st.size - 1, status = 200;
   // Range support: browsers need it to seek in audio and video, and pdf.js uses it to load pages on demand.
   const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
@@ -84,7 +91,7 @@ async function listFiles(id) {
   const names = await fsp.readdir(dirOf(id)).catch(() => []);
   return Promise.all(names.filter(n => !n.startsWith('.')).sort().map(async name => {
     const st = await fsp.stat(path.join(dirOf(id), name));
-    return { name, kind: kindOf(name), size: st.size, shared: Math.max(0, st.nlink - 2) };
+    return { name, kind: kindOf(name), size: st.size, v: Math.round(st.mtimeMs), shared: Math.max(0, st.nlink - 2) };
   }));
 }
 
@@ -147,14 +154,14 @@ async function upload(req, id, name) {
 }
 
 async function handle(req, res) {
-  const p = new URL(req.url, 'http://x').pathname.split('/').filter(Boolean).map(decodeURIComponent);
+  const url = new URL(req.url, 'http://x'), p = url.pathname.split('/').filter(Boolean).map(decodeURIComponent);
   const get = req.method === 'GET' || req.method === 'HEAD';
 
   if (get && p.length === 0) return sendFile(req, res, path.join(ROOT, 'public', 'index.html'));
   if (get && p.length === 1 && p[0] === 'navigation-prompt.md') return sendFile(req, res, path.join(ROOT, 'navigation-prompt.md'));
-  if (get && p[0] === 'icons') return sendFile(req, res, inside(path.join(ROOT, 'node_modules', 'lucide-static', 'icons'), p.slice(1)));
-  if (get && p[0] === 'pdfjs') return sendFile(req, res, inside(path.join(ROOT, 'node_modules', 'pdfjs-dist'), p.slice(1)));
-  if (get && p[0] === 'files' && p.length === 3 && /^\d+$/.test(p[1]) && safeName(p[2])) return sendFile(req, res, path.join(dirOf(p[1]), p[2]));
+  if (get && p[0] === 'icons') return sendFile(req, res, inside(path.join(ROOT, 'node_modules', 'lucide-static', 'icons'), p.slice(1)), WEEK);
+  if (get && p[0] === 'pdfjs') return sendFile(req, res, inside(path.join(ROOT, 'node_modules', 'pdfjs-dist'), p.slice(1)), WEEK);
+  if (get && p[0] === 'files' && p.length === 3 && /^\d+$/.test(p[1]) && safeName(p[2])) return sendFile(req, res, path.join(dirOf(p[1]), p[2]), url.searchParams.has('v') ? FOREVER : 'no-cache'); // an address with its version (?v=) never changes
   if (get && p.length === 1) return sendFile(req, res, inside(path.join(ROOT, 'public'), p));
 
   if (p[0] !== 'api' || p[1] !== 'sessions') throw new HttpError(404, 'Not found');
